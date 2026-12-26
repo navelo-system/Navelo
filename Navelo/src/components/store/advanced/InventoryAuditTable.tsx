@@ -65,7 +65,7 @@ function AuditHistoryList({
 }) {
   const inv = UI_STRINGS.inventory
   return (
-    <Box flex="1" position="relative" h="full" overflow="x-hidden y-auto">
+    <Box flex="1" position="relative" h="full" minH="0" overflow="x-hidden y-auto">
       {filteredSessions.length > 0 ? (
         <Box display="flex" direction="col" w="full">
           {filteredSessions.map((ses, idx) => {
@@ -637,7 +637,7 @@ function AuditGroupsSelectionView({
   }, [allOptions, searchQuery])
 
   return (
-    <Box flex="1" position="relative" h="full" display="flex" direction="col" overflow="x-hidden y-auto">
+    <Box flex="1" position="relative" h="full" minH="0" display="flex" direction="col" overflow="x-hidden y-auto">
       <Stack gap={2.5} w="full">
         <Box padding={2.5} w="full">
           <Font variant="description" color="muted" text={inv.groupsSelectionDescription} />
@@ -1139,7 +1139,7 @@ function AuditResumoView({
   const statusLabel = isPendente ? inv.statusPendente : inv.statusFinalizado
 
   return (
-    <Stack gap={5} w="full" overflow="x-hidden y-auto" flex="1">
+    <Stack gap={5} w="full" overflow="x-hidden y-auto" flex="1" minH="0">
       <AuditResumoHeader
         date={selectedSession?.date || ""}
         groups={selectedSession?.groups || ""}

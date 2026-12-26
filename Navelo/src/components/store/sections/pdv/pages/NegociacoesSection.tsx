@@ -392,7 +392,7 @@ function NegotiationPickerFullScreen({
   }, [options, query])
 
   return (
-    <Stack direction="col" gap={5} w="full" flex="1" minH="0" h="full">
+    <Stack direction="col" gap={5} w="full" flex="1" minH="0" h="full" overflow="hidden">
       <Box bg="bg-surface" padding={2.5} radius="default" w="full" shrink="0">
         <Input
           icon={Search}
@@ -560,7 +560,7 @@ function NegotiationsListView({
             <EmptyState icon={FileText} title={s.emptyTitle} subtitle={s.emptySubtitle} />
           </Box>
         ) : (
-          <Stack gap={2.5} w="full" overflow="auto" flex="1">
+          <Stack gap={2.5} w="full" overflow="auto" flex="1" minH="0">
             {filteredSales.map((sale: Sale) => (
               <SaleListItemRow
                 key={sale.id}
@@ -1134,8 +1134,8 @@ function NegotiationsMainLayout({
   sup: ReturnType<typeof useNegotiationsSupervisorActions>
 }) {
   return (
-    <Stack direction="col" gap={5} w="full" flex="1" minH="0">
-      <Stack direction="col" mobileDirection="row" gap={5} w="full" align="stretch" flex="1" minH="0" h="full">
+    <Stack direction="col" gap={5} w="full" flex="1" minH="0" h="full" overflow="hidden">
+      <Stack direction="col" mobileDirection="row" gap={5} w="full" align="stretch" flex="1" minH="0" h="full" overflow="hidden">
         <NegotiationsListView
           filteredSales={filteredSales}
           totalAmount={totalFilteredSales}

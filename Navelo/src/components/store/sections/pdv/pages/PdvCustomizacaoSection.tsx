@@ -286,7 +286,7 @@ export const PdvCustomizacaoSection: React.FC<PdvCustomizacaoSectionProps> = ({
 
   return (
     <>
-      <Box flex="1" minH="0" overflowY="auto" w="full">
+      <Box flex="1" minH="0" h="full" overflowY="auto" w="full">
         <Stack gap={5} w="full">
           <PdvEstoqueConfigCard
             showOnlyWithStock={showOnlyWithStock}

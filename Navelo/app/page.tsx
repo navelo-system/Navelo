@@ -433,7 +433,7 @@ function HomeContent() {
             <Box w="full" flex="1" display="flex" direction="col" minH="0" h="full" maxW={currentView === "dashboard" ? "820" : undefined}>
               <ViewTransition viewKey={currentView} flex="1" direction="col" minH="0">
                 {currentView === "dashboard" && (
-                  <Box w="full" flex="1" minH="0">
+                  <Box w="full" flex="1" minH="0" h="full" display="flex" direction="col">
                     <DashboardSection onNavigate={setCurrentView} />
                   </Box>
                 )}
@@ -455,7 +455,7 @@ function HomeContent() {
                 )}
 
                 {isComandasFlow && (
-                  <Box w="full" flex="1" minH="0" display="flex" direction="col">
+                  <Box w="full" flex="1" minH="0" h="full" display="flex" direction="col">
                     <ComandasSection
                       onSelectComanda={handleSelectComanda}
                       comandas={comandas}
@@ -471,7 +471,7 @@ function HomeContent() {
                 )}
 
                 {isDeliveryFlow && (
-                  <Box w="full" flex="1" minH="0" display="flex" direction="col">
+                  <Box w="full" flex="1" minH="0" h="full" display="flex" direction="col">
                     <DeliverySection
                       onBackToDashboard={() => setCurrentView("dashboard", true)}
                       setCustomBack={handleSetCustomBack}
@@ -482,7 +482,7 @@ function HomeContent() {
                 )}
 
                 {isEstoqueFlow && (
-                  <Box w="full" flex="1" minH="0" display="flex" direction="col">
+                  <Box w="full" flex="1" minH="0" h="full" display="flex" direction="col">
                     <EstoqueSection
                       onBackToDashboard={() => setCurrentView("dashboard", true)}
                       setCustomBack={handleSetCustomBack}

@@ -59,7 +59,7 @@ function ManualEntryHistoryList({
 }) {
   const inv = UI_STRINGS.inventory
   return (
-    <Box flex="1" position="relative" h="full" overflow="x-hidden y-auto">
+    <Box flex="1" position="relative" h="full" minH="0" overflow="x-hidden y-auto">
       {entries.length > 0 ? (
         <Box display="flex" direction="col" w="full">
           {entries.map((entry, idx) => {
