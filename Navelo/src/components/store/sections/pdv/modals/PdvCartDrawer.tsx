@@ -20,8 +20,18 @@ interface PdvCartDrawerProps {
   onIncrease: (id: string) => void
   onDecrease: (id: string) => void
   onRemove: (id: string) => void
+  onItemClick?: (id: string) => void
   onGoToPayment: () => void
   onSaveComanda?: () => void
+}
+
+function computeDrawerCartSubtotal(items: CartItemType[]): number {
+  return items.reduce((acc, item) => {
+    const compSum = (item.complements || []).reduce((s, c) => s + (c.price || 0), 0)
+    const gross = item.quantity * (item.unitPrice + compSum)
+    const disc = Math.min(item.itemDiscount || 0, gross)
+    return acc + Math.max(0, gross - disc)
+  }, 0)
 }
 
 export const PdvCartDrawer: React.FC<PdvCartDrawerProps> = ({
@@ -34,6 +44,7 @@ export const PdvCartDrawer: React.FC<PdvCartDrawerProps> = ({
   onIncrease,
   onDecrease,
   onRemove,
+  onItemClick,
   onGoToPayment,
   onSaveComanda,
 }) => {
@@ -47,7 +58,7 @@ export const PdvCartDrawer: React.FC<PdvCartDrawerProps> = ({
     onSaveComanda?.()
   }
 
-  const subtotal = cartItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0)
+  const subtotal = computeDrawerCartSubtotal(cartItems)
   const cartStrings = UI_STRINGS.pdv.cart
   const tabStrings = UI_STRINGS.tables
 
@@ -75,6 +86,7 @@ export const PdvCartDrawer: React.FC<PdvCartDrawerProps> = ({
             variant="primary-lg"
             fullWidth
             label={cartStrings.payButton}
+            mobileLabel={cartStrings.payMobileButton}
             disabled={cartItems.length === 0}
             onClick={handlePayment}
           />
@@ -95,6 +107,7 @@ export const PdvCartDrawer: React.FC<PdvCartDrawerProps> = ({
         onIncrease={onIncrease}
         onDecrease={onDecrease}
         onRemove={onRemove}
+        onItemClick={onItemClick}
         hideHeader
         flushContent
       />

@@ -46,7 +46,7 @@ export const BentoPDVModulesGrid: React.FC<BentoPDVModulesGridProps> = ({ onNavi
         <Stack key={m.id} gap={2.5} align="center" justify="center" w="w-[72px] md:w-20">
           <Box
             onClick={() => onNavigate(m.id)}
-            bg="bg-white"
+            bg="bg-surface"
             radius="lg"
             cursor="pointer"
             hoverBg="secondary/10"
@@ -58,7 +58,7 @@ export const BentoPDVModulesGrid: React.FC<BentoPDVModulesGridProps> = ({ onNavi
             align="center"
             justify="center"
           >
-            <Icon icon={m.icon} size={28} color="brand-secondary" />
+            <Icon icon={m.icon} size={28} color="primary" />
           </Box>
           <Font variant="body" text={m.title} align="center" />
         </Stack>

@@ -16,6 +16,13 @@ export type ButtonVariant =
   | "primary-icon-xs"
   | "primary-pill-icon"
   | "primary-pill-xs"
+  | "primary-soft"
+  | "primary-soft-sm"
+  | "primary-soft-xs"
+  | "primary-soft-pill"
+  | "primary-soft-pill-xs"
+  | "primary-soft-pill-icon"
+  | "primary-soft-pill-icon-xs"
   | "secondary"
   | "secondary-lg"
   | "secondary-sm"
@@ -80,6 +87,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   fullWidth?: boolean
   justify?: "center" | "start" | "end" | "between"
   label?: string
+  mobileLabel?: string
   rightLabel?: string
   icon?: LucideIcon
   iconRight?: LucideIcon
@@ -100,8 +108,9 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 const variantStyles: Record<string, string> = {
   primary: "bg-brand-primary text-brand-primary-fg hover:opacity-90",
+  "primary-soft": "bg-brand-primary/10 backdrop-blur-sm text-brand-primary hover:bg-brand-primary/20",
   secondary: "bg-brand-secondary text-brand-secondary-fg hover:opacity-90",
-  outline: "bg-brand-secondary/10 text-brand-primary hover:bg-brand-secondary/20",
+  outline: "bg-brand-primary/10 backdrop-blur-sm text-brand-primary hover:bg-brand-primary/20",
   success: "bg-brand-success text-white hover:opacity-90",
   danger: "bg-brand-danger text-white hover:opacity-90",
   ghost: "bg-transparent text-foreground border-none hover:bg-transparent hover:opacity-80 shadow-none p-0 min-h-0 min-w-0",
@@ -140,6 +149,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       justify = "center",
       fullWidth,
       label,
+      mobileLabel,
       rightLabel,
       icon: PassedIconComponent,
       iconRight: IconRightComponent,
@@ -318,16 +328,39 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             <BaseIcon icon={IconComponent} size={getIconSize()} color="inherit" />
           </span>
         )}
-        {label && (
-          <span className="truncate min-w-0 max-w-full">
-            <Font
-              variant={getFontVariant()}
-              color="inherit"
-              text={label}
-              align={justify === "start" || justify === "between" ? "left" : justify === "end" ? "right" : "center"}
-              truncate
-            />
-          </span>
+        {(label || mobileLabel) && (
+          mobileLabel && label ? (
+            <>
+              <span className="truncate min-w-0 max-w-full md:hidden">
+                <Font
+                  variant={getFontVariant()}
+                  color="inherit"
+                  text={mobileLabel}
+                  align={justify === "start" || justify === "between" ? "left" : justify === "end" ? "right" : "center"}
+                  truncate
+                />
+              </span>
+              <span className="truncate min-w-0 max-w-full hidden md:inline">
+                <Font
+                  variant={getFontVariant()}
+                  color="inherit"
+                  text={label}
+                  align={justify === "start" || justify === "between" ? "left" : justify === "end" ? "right" : "center"}
+                  truncate
+                />
+              </span>
+            </>
+          ) : (
+            <span className="truncate min-w-0 max-w-full">
+              <Font
+                variant={getFontVariant()}
+                color="inherit"
+                text={(label ?? mobileLabel) || ""}
+                align={justify === "start" || justify === "between" ? "left" : justify === "end" ? "right" : "center"}
+                truncate
+              />
+            </span>
+          )
         )}
         {rightLabel && <Font variant="sub-tiny" color="muted" text={rightLabel} />}
         {IconRightComponent && <BaseIcon icon={IconRightComponent} size={getIconSize()} color="inherit" />}

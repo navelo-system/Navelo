@@ -27,10 +27,10 @@ export interface ConfigurarComandasSectionProps {
 }
 
 const INITIAL_COMANDAS: ComandaItem[] = [
-  { id: "1", number: "01", status: "available" },
-  { id: "2", number: "02", status: "busy" },
-  { id: "3", number: "03", status: "available" },
-  { id: "4", number: "04", status: "available" },
+  { id: "1", number: "1", status: "available" },
+  { id: "2", number: "2", status: "busy" },
+  { id: "3", number: "3", status: "available" },
+  { id: "4", number: "4", status: "available" },
 ]
 
 function ComandasConfigFormCard({

@@ -25,8 +25,9 @@ export interface BoxProps extends Omit<React.AllHTMLAttributes<HTMLElement>, "as
   borderRight?: boolean
 
   borderColor?: string
+  backdropBlur?: boolean | "sm" | "md" | "lg"
   overflow?: "hidden" | "auto" | "x-hidden y-auto"
-  hoverBg?: "surface-sunken" | "primary/10" | "secondary/10"
+  hoverBg?: "surface-sunken" | "primary/10" | "primary/20" | "secondary/10"
   cursor?: "pointer"
   flex?: "1" | "auto" | "none"
   mdFlex?: "1" | "auto" | "none"
@@ -136,6 +137,7 @@ const overflowYMap: Record<string, string> = {
 const hoverBgMap = {
   "surface-sunken": "hover:bg-surface-sunken transition-colors",
   "primary/10": "hover:bg-brand-primary/10 transition-colors",
+  "primary/20": "hover:bg-brand-primary/20 transition-colors",
   "secondary/10": "hover:bg-brand-secondary/10 transition-colors"
 }
 
@@ -174,7 +176,7 @@ export const Box = React.forwardRef<HTMLElement, BoxProps>(
     className, padding, bg, bgGradient, w, h, 
     display, direction, align, justify, radius, border,
     borderTop, borderBottom, borderLeft, borderRight,
-    borderColor, 
+    borderColor, backdropBlur,
     borderStyle, shadow, transition, opacity, maxH, animation,
      overflow, hoverBg, cursor, flex, mdFlex, position, top, left, right, bottom, zIndex, pointerEvents, minW, minH, maxW, objectFit, shrink, overflowY,
     order, mdOrder, interactive, ...props 
@@ -256,6 +258,9 @@ export const Box = React.forwardRef<HTMLElement, BoxProps>(
           overflowY && overflowYMap[overflowY],
           shrink && { "0": "shrink-0", "1": "shrink" }[shrink],
           interactive && "hover:scale-105 active:scale-95 transition-all",
+          (backdropBlur === true || backdropBlur === "sm") && "backdrop-blur-sm",
+          backdropBlur === "md" && "backdrop-blur-md",
+          backdropBlur === "lg" && "backdrop-blur-lg",
           bg,
           className
         )}

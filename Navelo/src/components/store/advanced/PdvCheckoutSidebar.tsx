@@ -6,10 +6,7 @@ import { Stack } from "@/components/store/base/Stack"
 import { Font } from "@/components/store/base/Font"
 import { Button } from "@/components/store/base/Button"
 import { CartList } from "@/components/store/advanced/CartList"
-
-// Types
 import { CartItemType } from "@/components/store/sections/pdv/pages/PdvSection"
-
 import { UI_STRINGS } from "@/constants/strings"
 
 interface PdvCheckoutSidebarProps {
@@ -20,12 +17,22 @@ interface PdvCheckoutSidebarProps {
   onIncrease: (id: string) => void
   onDecrease: (id: string) => void
   onRemove: (id: string) => void
+  onItemClick?: (id: string) => void
   onGoToPayment?: () => void
   onSaveComanda?: () => void
   onSaveDeliveryOrder?: () => void
   submitLabel?: string
   hideActions?: boolean
   compactList?: boolean
+}
+
+function computeNetCartSubtotal(items: CartItemType[]): number {
+  return items.reduce((acc, item) => {
+    const compSum = (item.complements || []).reduce((s, c) => s + (c.price || 0), 0)
+    const gross = item.quantity * (item.unitPrice + compSum)
+    const disc = Math.min(item.itemDiscount || 0, gross)
+    return acc + Math.max(0, gross - disc)
+  }, 0)
 }
 
 export const PdvCheckoutSidebar: React.FC<PdvCheckoutSidebarProps> = ({
@@ -36,6 +43,7 @@ export const PdvCheckoutSidebar: React.FC<PdvCheckoutSidebarProps> = ({
   onIncrease,
   onDecrease,
   onRemove,
+  onItemClick,
   onGoToPayment,
   onSaveComanda,
   onSaveDeliveryOrder,
@@ -43,7 +51,7 @@ export const PdvCheckoutSidebar: React.FC<PdvCheckoutSidebarProps> = ({
   hideActions = false,
   compactList = false,
 }) => {
-  const subtotal = cartItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0)
+  const subtotal = computeNetCartSubtotal(cartItems)
   const c = UI_STRINGS.pdv.cart
 
   return (
@@ -53,11 +61,11 @@ export const PdvCheckoutSidebar: React.FC<PdvCheckoutSidebarProps> = ({
         onIncrease={onIncrease}
         onDecrease={onDecrease}
         onRemove={onRemove}
+        onItemClick={onItemClick}
         hideHeader={compactList}
         flushContent={compactList}
       />
 
-      {/* Totais do Cupom / Checkout */}
       <Box padding={5} bg="bg-surface" radius="default" shrink="0">
         <Stack gap={2.5}>
           <Stack direction="row" justify="between" align="center">
@@ -75,7 +83,6 @@ export const PdvCheckoutSidebar: React.FC<PdvCheckoutSidebarProps> = ({
 
           {!hideActions && (
             <>
-
               {onSaveDeliveryOrder ? (
                 <Button
                   variant="primary-lg"
@@ -89,6 +96,7 @@ export const PdvCheckoutSidebar: React.FC<PdvCheckoutSidebarProps> = ({
                   variant="primary-lg"
                   fullWidth
                   label={submitLabel || c.payButton}
+                  mobileLabel={submitLabel || c.payMobileButton}
                   disabled={cartItems.length === 0}
                   onClick={onGoToPayment}
                 />

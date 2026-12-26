@@ -16,7 +16,8 @@ export const ViewModeToggle: React.FC<ViewModeToggleProps> = ({ value, onChange 
     <Box
       radius="full"
       overflow="hidden"
-      bg="bg-brand-secondary/10"
+      bg="bg-brand-primary/10"
+      backdropBlur="sm"
       w="w-24"
       h="h-10"
       display="flex"
@@ -32,7 +33,7 @@ export const ViewModeToggle: React.FC<ViewModeToggleProps> = ({ value, onChange 
         onClick={() => onChange("grade")}
         cursor="pointer"
         bg={value === "grade" ? "bg-brand-primary" : "bg-transparent"}
-        hoverBg={value === "grade" ? undefined : "secondary/10"}
+        hoverBg={value === "grade" ? undefined : "primary/20"}
       >
         <Stack w="full" h="full" align="center" justify="center">
           <Icon icon={LayoutGrid} size={16} color={value === "grade" ? "brand-secondary" : "primary"} />
@@ -48,7 +49,7 @@ export const ViewModeToggle: React.FC<ViewModeToggleProps> = ({ value, onChange 
         onClick={() => onChange("lista")}
         cursor="pointer"
         bg={value === "lista" ? "bg-brand-primary" : "bg-transparent"}
-        hoverBg={value === "lista" ? undefined : "secondary/10"}
+        hoverBg={value === "lista" ? undefined : "primary/20"}
       >
         <Stack w="full" h="full" align="center" justify="center">
           <Icon icon={List} size={16} color={value === "lista" ? "brand-secondary" : "primary"} />

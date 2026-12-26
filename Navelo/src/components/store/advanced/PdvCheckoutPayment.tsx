@@ -8,15 +8,28 @@ import { Font } from "@/components/store/base/Font"
 import { Button } from "@/components/store/base/Button"
 import { Icon } from "@/components/store/base/Icon"
 import { EmptyState } from "@/components/store/intermediary/EmptyState"
-import { Input } from "@/components/store/base/Input"
 import { Modal } from "@/components/store/base/Modal"
 import { CartItem } from "@/components/store/intermediary/CartItem"
 import { RemoveItemConfirmModal } from "@/components/store/sections/pdv/modals/RemoveItemConfirmModal"
-import { DollarSign, QrCode, CreditCard, Users, Minus, Calendar, ShoppingCart } from "lucide-react"
+import { PaymentAmountModal } from "@/components/store/sections/pdv/modals/PaymentAmountModal"
+import {
+  DollarSign,
+  QrCode,
+  CreditCard,
+  Users,
+  Wallet,
+  Pencil,
+  Minus,
+  Calendar,
+  ShoppingCart,
+  LucideIcon,
+} from "lucide-react"
 import { UI_STRINGS } from "@/constants/strings"
 import { CartItemType } from "@/components/store/sections/pdv/pages/PdvSection"
 import { Numpad } from "@/components/store/intermediary/Numpad"
 import { DatePickerModal } from "@/components/store/base/DatePickerModal"
+import { usePdvCustomization, PdvEnabledPaymentMethods } from "@/lib/sync/pdvCustomizationSettings"
+import { maskCurrency } from "@/lib/masks"
 
 export interface PdvPaymentItem {
   method: string
@@ -48,6 +61,75 @@ interface PdvCheckoutPaymentProps {
   onRemoveItem: (id: string) => void
   onIncreaseItem?: (id: string) => void
   onDecreaseItem?: (id: string) => void
+  onItemClick?: (id: string) => void
+}
+
+interface PaymentMethodActionConfig {
+  key: string
+  desktopLabel: string
+  mobileLabel: string
+  icon: LucideIcon
+  onClick: () => void
+}
+
+function buildActivePaymentMethods(
+  enabled: PdvEnabledPaymentMethods,
+  opts: {
+    launchAmount: number
+    onOpenChangeModal: () => void
+    onOpenCardModal: () => void
+    onLaunchPayment: (method: string, amount: number) => void
+  }
+): PaymentMethodActionConfig[] {
+  const ch = UI_STRINGS.pdv.checkout
+  const list: PaymentMethodActionConfig[] = []
+
+  if (enabled.money) {
+    list.push({
+      key: "money",
+      desktopLabel: ch.cashChangeOption,
+      mobileLabel: ch.moneyMobileOption,
+      icon: DollarSign,
+      onClick: opts.onOpenChangeModal,
+    })
+  }
+  if (enabled.pix) {
+    list.push({
+      key: "pix",
+      desktopLabel: ch.pixInstantOption,
+      mobileLabel: ch.pixMobileOption,
+      icon: QrCode,
+      onClick: () => opts.onLaunchPayment("Pix", opts.launchAmount),
+    })
+  }
+  if (enabled.card) {
+    list.push({
+      key: "card",
+      desktopLabel: ch.creditDebitOption,
+      mobileLabel: ch.cardMobileOption,
+      icon: CreditCard,
+      onClick: opts.onOpenCardModal,
+    })
+  }
+  if (enabled.credit) {
+    list.push({
+      key: "credit",
+      desktopLabel: ch.crediarioOption,
+      mobileLabel: ch.creditMobileOption,
+      icon: Users,
+      onClick: () => opts.onLaunchPayment("Crediário", opts.launchAmount),
+    })
+  }
+  if (enabled.cashless) {
+    list.push({
+      key: "cashless",
+      desktopLabel: ch.cashlessOption,
+      mobileLabel: ch.cashlessMobileOption,
+      icon: Wallet,
+      onClick: () => opts.onLaunchPayment("Cashless", opts.launchAmount),
+    })
+  }
+  return list
 }
 
 function CrediarioActionMenu({
@@ -76,7 +158,7 @@ function CrediarioActionMenu({
       <Stack gap={1} w="full">
         <Box
           padding={2.5}
-          hoverBg="secondary/10"
+          hoverBg="primary/10"
           cursor="pointer"
           radius="default"
           onClick={onOpenEditValue}
@@ -88,7 +170,7 @@ function CrediarioActionMenu({
         </Box>
         <Box
           padding={2.5}
-          hoverBg="secondary/10"
+          hoverBg="primary/10"
           cursor="pointer"
           radius="default"
           onClick={onOpenEditDueDate}
@@ -132,7 +214,7 @@ function PaymentRowItem({
       border
       borderColor="border-border"
       bg="bg-surface"
-      hoverBg="secondary/10"
+      hoverBg="primary/10"
       cursor={isCrediario ? "pointer" : undefined}
       onClick={() => isCrediario && setIsMenuOpen((prev) => !prev)}
       w="full"
@@ -222,22 +304,18 @@ function EditInstallmentValueModal({
     <Modal isOpen={isOpen} onClose={onClose} variant="numpad">
       <Box padding={5} w="full">
         <Stack gap={5} w="full">
-          {/* Cabeçalho */}
           <Stack gap={1}>
             <Font variant="body-bold" text={ch.changeValueModalTitle} />
             <Font variant="description" color="muted" text={ch.changeValueModalSubtitle} />
           </Stack>
 
-          {/* Valor em destaque */}
           <Stack gap={1} align="center" w="full">
             <Font variant="description" text={ch.installmentValueInputLabel} color="muted" align="center" />
             <Font variant="h1" text={`${UI_STRINGS.common.currencySymbol} ${formattedValue}`} color="primary" align="center" />
           </Stack>
 
-          {/* Teclado */}
           <Numpad onKeyPress={handleKeyPress} variant="ghost" />
 
-          {/* Rodapé */}
           <Stack direction="row" justify="end" align="center" gap={2.5} w="full">
             <Button variant="ghost" label={UI_STRINGS.common.cancel} onClick={onClose} />
             <Button
@@ -325,11 +403,13 @@ function MobileCartItemsList({
   onIncreaseItem,
   onDecreaseItem,
   onRequestRemoveItem,
+  onItemClick,
 }: {
   cartItems: CartItemType[]
   onIncreaseItem?: (id: string) => void
   onDecreaseItem?: (id: string) => void
   onRequestRemoveItem: (item: CartItemType) => void
+  onItemClick?: (id: string) => void
 }) {
   const ch = UI_STRINGS.pdv.checkout
   if (cartItems.length === 0) {
@@ -346,11 +426,17 @@ function MobileCartItemsList({
             name={item.name}
             quantity={item.quantity}
             unitPrice={item.unitPrice}
+            unit={item.unit}
+            stock={item.stock}
             image={item.image}
+            itemDiscount={item.itemDiscount}
+            observation={item.observation}
+            complements={item.complements}
             isLast={idx === cartItems.length - 1}
             onIncrease={onIncreaseItem || (() => {})}
             onDecrease={onDecreaseItem || (() => {})}
             onRemove={() => onRequestRemoveItem(item)}
+            onItemClick={onItemClick}
           />
         ))}
       </Stack>
@@ -405,33 +491,71 @@ function MobilePaymentActions({
   amountDue,
   total,
   launchAmount,
-  onOpenChangeModal,
-  onOpenCardModal,
-  onLaunchPayment,
+  formatPrice,
+  activeMethods,
+  onOpenAmountModal,
   onFinalizeSale,
 }: {
   amountDue: number
   total: number
   launchAmount: number
-  onOpenChangeModal: () => void
-  onOpenCardModal: () => void
-  onLaunchPayment: (method: string, amount: number) => void
+  formatPrice: (v: number) => string
+  activeMethods: PaymentMethodActionConfig[]
+  onOpenAmountModal: () => void
   onFinalizeSale: () => void
 }) {
   const ch = UI_STRINGS.pdv.checkout
+  const gridCols: 1 | 2 | 3 = activeMethods.length === 1 ? 1 : activeMethods.length === 2 ? 2 : 3
+
   return (
     <Box shrink="0" w="full">
       <Stack gap={2.5} w="full">
+        <Box
+          padding={2.5}
+          border
+          borderColor="border-border"
+          radius="default"
+          bg="bg-surface"
+          hoverBg={amountDue > 0 ? "primary/10" : undefined}
+          cursor={amountDue > 0 ? "pointer" : undefined}
+          opacity={amountDue <= 0 ? "50" : "100"}
+          onClick={() => {
+            if (amountDue > 0) onOpenAmountModal()
+          }}
+          w="full"
+        >
+          <Stack direction="row" justify="between" align="center" w="full">
+            <Font variant="body-sm-medium" color="muted" text={ch.amountToLaunchMobileLabel} />
+            <Stack direction="row" align="center" gap={2.5}>
+              <Font variant="body-bold" color="primary" text={formatPrice(launchAmount)} />
+              <Icon icon={Pencil} size={14} color="primary" />
+            </Stack>
+          </Stack>
+        </Box>
+
         <Box shrink="0" w="full">
-          <Grid cols={4} gap={2.5}>
-            <Button variant="outline" icon={DollarSign} label={ch.moneyOptionShort} disabled={amountDue <= 0} onClick={onOpenChangeModal} fullWidth />
-            <Button variant="outline" icon={CreditCard} label={ch.cardOptionShort} disabled={amountDue <= 0} onClick={onOpenCardModal} fullWidth />
-            <Button variant="outline" icon={Users} label={ch.creditOptionShort} disabled={amountDue <= 0} onClick={() => onLaunchPayment("Crediário", launchAmount)} fullWidth />
-            <Button variant="outline" icon={QrCode} label={ch.pixOptionShort} disabled={amountDue <= 0} onClick={() => onLaunchPayment("Pix", launchAmount)} fullWidth />
+          <Grid cols={gridCols} responsive={false} gap={2.5}>
+            {activeMethods.map((m) => (
+              <Button
+                key={m.key}
+                variant="outline"
+                icon={m.icon}
+                label={m.mobileLabel}
+                disabled={amountDue <= 0}
+                onClick={m.onClick}
+                fullWidth
+              />
+            ))}
           </Grid>
         </Box>
         <Box shrink="0" w="full">
-          <Button variant="primary-lg" fullWidth label={ch.finalizeMobileButton} disabled={amountDue > 0 || total === 0} onClick={onFinalizeSale} />
+          <Button
+            variant="primary-lg"
+            fullWidth
+            label={ch.finalizeCleanMobileButton}
+            disabled={amountDue > 0 || total === 0}
+            onClick={onFinalizeSale}
+          />
         </Box>
       </Stack>
     </Box>
@@ -447,16 +571,16 @@ function CheckoutMobileView({
   totalPaid,
   amountDue,
   formatPrice,
-  onLaunchPayment,
+  activeMethods,
+  onOpenAmountModal,
   onRemovePayment,
   onEditPayment,
-  onOpenChangeModal,
-  onOpenCardModal,
   onFinalizeSale,
   launchAmount,
   onIncreaseItem,
   onDecreaseItem,
   onRequestRemoveItem,
+  onItemClick,
 }: {
   cartItems: CartItemType[]
   payments: PdvPaymentItem[]
@@ -466,16 +590,16 @@ function CheckoutMobileView({
   totalPaid: number
   amountDue: number
   formatPrice: (v: number) => string
-  onLaunchPayment: (method: string, amount: number) => void
+  activeMethods: PaymentMethodActionConfig[]
+  onOpenAmountModal: () => void
   onRemovePayment: (idx: number) => void
   onEditPayment?: (idx: number, newAmount: number, newDueDate?: string) => void
-  onOpenChangeModal: () => void
-  onOpenCardModal: () => void
   onFinalizeSale: () => void
   launchAmount: number
   onIncreaseItem?: (id: string) => void
   onDecreaseItem?: (id: string) => void
   onRequestRemoveItem: (item: CartItemType) => void
+  onItemClick?: (id: string) => void
 }) {
   return (
     <Box display="flex md:hidden" direction="col" w="full" flex="1" overflow="hidden" minH="0" h="full">
@@ -488,6 +612,7 @@ function CheckoutMobileView({
                 onIncreaseItem={onIncreaseItem}
                 onDecreaseItem={onDecreaseItem}
                 onRequestRemoveItem={onRequestRemoveItem}
+                onItemClick={onItemClick}
               />
               <Box h="h-[1px]" bg="bg-border" w="full" shrink="0" />
               <Box shrink="0" padding={0} maxH="96" overflow="auto" w="full">
@@ -504,9 +629,9 @@ function CheckoutMobileView({
           amountDue={amountDue}
           total={total}
           launchAmount={launchAmount}
-          onOpenChangeModal={onOpenChangeModal}
-          onOpenCardModal={onOpenCardModal}
-          onLaunchPayment={onLaunchPayment}
+          formatPrice={formatPrice}
+          activeMethods={activeMethods}
+          onOpenAmountModal={onOpenAmountModal}
           onFinalizeSale={onFinalizeSale}
         />
       </Stack>
@@ -523,6 +648,7 @@ function CheckoutDesktopSummary({
   onIncreaseItem,
   onDecreaseItem,
   onRequestRemoveItem,
+  onItemClick,
 }: {
   cartItems: CartItemType[]
   discount: number
@@ -532,6 +658,7 @@ function CheckoutDesktopSummary({
   onIncreaseItem?: (id: string) => void
   onDecreaseItem?: (id: string) => void
   onRequestRemoveItem: (item: CartItemType) => void
+  onItemClick?: (id: string) => void
 }) {
   const ch = UI_STRINGS.pdv.checkout
   return (
@@ -555,11 +682,17 @@ function CheckoutDesktopSummary({
                   name={item.name}
                   quantity={item.quantity}
                   unitPrice={item.unitPrice}
+                  unit={item.unit}
+                  stock={item.stock}
                   image={item.image}
+                  itemDiscount={item.itemDiscount}
+                  observation={item.observation}
+                  complements={item.complements}
                   isLast={idx === cartItems.length - 1}
                   onIncrease={onIncreaseItem || (() => {})}
                   onDecrease={onDecreaseItem || (() => {})}
                   onRemove={() => onRequestRemoveItem(item)}
+                  onItemClick={onItemClick}
                 />
               ))}
             </Stack>
@@ -635,14 +768,11 @@ function CheckoutDesktopSettlement({
   totalPaid,
   amountDue,
   formatPrice,
-  onLaunchPayment,
+  activeMethods,
+  onOpenAmountModal,
   onRemovePayment,
   onEditPayment,
-  onOpenChangeModal,
-  onOpenCardModal,
   onFinalizeSale,
-  paymentAmountInput,
-  onChangePaymentAmountInput,
   launchAmount,
 }: {
   payments: PdvPaymentItem[]
@@ -650,17 +780,16 @@ function CheckoutDesktopSettlement({
   totalPaid: number
   amountDue: number
   formatPrice: (v: number) => string
-  onLaunchPayment: (method: string, amount: number) => void
+  activeMethods: PaymentMethodActionConfig[]
+  onOpenAmountModal: () => void
   onRemovePayment: (idx: number) => void
   onEditPayment?: (idx: number, newAmount: number, newDueDate?: string) => void
-  onOpenChangeModal: () => void
-  onOpenCardModal: () => void
   onFinalizeSale: () => void
-  paymentAmountInput: string
-  onChangePaymentAmountInput: (val: string) => void
   launchAmount: number
 }) {
   const ch = UI_STRINGS.pdv.checkout
+  const desktopCols: 1 | 2 = activeMethods.length === 1 ? 1 : 2
+
   return (
     <Box bg="bg-surface" padding={5} radius="default" w="full" direction="col" flex="1" minH="0" h="full">
       <Stack gap={5} flex="1" minH="0" h="full" justify="between">
@@ -671,22 +800,62 @@ function CheckoutDesktopSettlement({
         <Box shrink="0" w="full">
           <Stack gap={5}>
             <Stack gap={2.5}>
-              <Input
-                mask="currency"
-                label={ch.amountToLaunchLabel}
-                placeholder={UI_STRINGS.common.currencyPlaceholder}
-                value={paymentAmountInput}
-                onChange={(e) => onChangePaymentAmountInput(e.target.value)}
-              />
+              <Box
+                padding={2.5}
+                border
+                borderColor="border-border"
+                radius="default"
+                bg="bg-brand-primary/10"
+                backdropBlur="sm"
+                hoverBg={amountDue > 0 ? "primary/20" : undefined}
+                cursor={amountDue > 0 ? "pointer" : undefined}
+                opacity={amountDue <= 0 ? "50" : "100"}
+                onClick={() => {
+                  if (amountDue > 0) onOpenAmountModal()
+                }}
+                w="full"
+              >
+                <Stack direction="row" justify="between" align="center" w="full">
+                  <Stack gap={0}>
+                    <Font variant="auxiliary" color="muted" text={ch.amountToLaunchButtonLabel} />
+                    <Font variant="h4" color="primary" text={formatPrice(launchAmount)} />
+                  </Stack>
+                  <Button
+                    variant="primary-soft-pill-xs"
+                    icon={Pencil}
+                    label={ch.editAmountAction}
+                    disabled={amountDue <= 0}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      if (amountDue > 0) onOpenAmountModal()
+                    }}
+                  />
+                </Stack>
+              </Box>
+
               <Font variant="body-bold" text={ch.launchPaymentMethodTitle} />
-              <Grid cols={2} gap={2.5}>
-                <Button variant="outline" label={ch.cashChangeOption} icon={DollarSign} disabled={amountDue <= 0} onClick={onOpenChangeModal} />
-                <Button variant="outline" label={ch.pixInstantOption} icon={QrCode} disabled={amountDue <= 0} onClick={() => onLaunchPayment("Pix", launchAmount)} />
-                <Button variant="outline" label={ch.creditDebitOption} icon={CreditCard} disabled={amountDue <= 0} onClick={onOpenCardModal} />
-                <Button variant="outline" label={ch.crediarioOption} icon={Users} disabled={amountDue <= 0} onClick={() => onLaunchPayment("Crediário", launchAmount)} />
+              <Grid cols={desktopCols} gap={2.5}>
+                {activeMethods.map((m) => (
+                  <Button
+                    key={m.key}
+                    variant="outline"
+                    label={m.desktopLabel}
+                    icon={m.icon}
+                    disabled={amountDue <= 0}
+                    onClick={m.onClick}
+                    fullWidth
+                  />
+                ))}
               </Grid>
             </Stack>
-            <Button variant="primary-lg" fullWidth label={ch.finalizeSaleButton} disabled={amountDue > 0 || total === 0} onClick={onFinalizeSale} />
+            <Button
+              variant="primary-lg"
+              fullWidth
+              label={ch.finalizeSaleButton}
+              mobileLabel={ch.finalizeSaleMobileButton}
+              disabled={amountDue > 0 || total === 0}
+              onClick={onFinalizeSale}
+            />
           </Stack>
         </Box>
       </Stack>
@@ -696,6 +865,30 @@ function CheckoutDesktopSettlement({
 
 export function PdvCheckoutPayment(props: PdvCheckoutPaymentProps) {
   const [itemToRemove, setItemToRemove] = React.useState<CartItemType | null>(null)
+  const [isAmountModalOpen, setIsAmountModalOpen] = React.useState(false)
+  const pdvConfig = usePdvCustomization()
+
+  const activeMethods = React.useMemo(
+    () =>
+      buildActivePaymentMethods(pdvConfig.paymentMethods, {
+        launchAmount: props.launchAmount,
+        onOpenChangeModal: props.onOpenChangeModal,
+        onOpenCardModal: props.onOpenCardModal,
+        onLaunchPayment: props.onLaunchPayment,
+      }),
+    [
+      pdvConfig.paymentMethods,
+      props.launchAmount,
+      props.onOpenChangeModal,
+      props.onOpenCardModal,
+      props.onLaunchPayment,
+    ]
+  )
+
+  const handleConfirmAmount = (newAmount: number) => {
+    const clamped = Math.min(newAmount, props.amountDue)
+    props.onChangePaymentAmountInput(clamped > 0 ? maskCurrency(Math.round(clamped * 100)) : "")
+  }
 
   return (
     <Box w="full" flex="1" direction="col" minH="0" h="full" display="flex">
@@ -708,16 +901,16 @@ export function PdvCheckoutPayment(props: PdvCheckoutPaymentProps) {
         totalPaid={props.totalPaid}
         amountDue={props.amountDue}
         formatPrice={props.formatPrice}
-        onLaunchPayment={props.onLaunchPayment}
+        activeMethods={activeMethods}
+        onOpenAmountModal={() => setIsAmountModalOpen(true)}
         onRemovePayment={props.onRemovePayment}
         onEditPayment={props.onEditPayment}
-        onOpenChangeModal={props.onOpenChangeModal}
-        onOpenCardModal={props.onOpenCardModal}
         onFinalizeSale={props.onFinalizeSale}
         launchAmount={props.launchAmount}
         onIncreaseItem={props.onIncreaseItem}
         onDecreaseItem={props.onDecreaseItem}
         onRequestRemoveItem={(item) => setItemToRemove(item)}
+        onItemClick={props.onItemClick}
       />
 
       <Box display="hidden md:flex" w="full" flex="1" minH="0" h="full">
@@ -731,6 +924,7 @@ export function PdvCheckoutPayment(props: PdvCheckoutPaymentProps) {
             onIncreaseItem={props.onIncreaseItem}
             onDecreaseItem={props.onDecreaseItem}
             onRequestRemoveItem={(item) => setItemToRemove(item)}
+            onItemClick={props.onItemClick}
           />
           <CheckoutDesktopSettlement
             payments={props.payments}
@@ -738,18 +932,24 @@ export function PdvCheckoutPayment(props: PdvCheckoutPaymentProps) {
             totalPaid={props.totalPaid}
             amountDue={props.amountDue}
             formatPrice={props.formatPrice}
-            onLaunchPayment={props.onLaunchPayment}
+            activeMethods={activeMethods}
+            onOpenAmountModal={() => setIsAmountModalOpen(true)}
             onRemovePayment={props.onRemovePayment}
             onEditPayment={props.onEditPayment}
-            onOpenChangeModal={props.onOpenChangeModal}
-            onOpenCardModal={props.onOpenCardModal}
             onFinalizeSale={props.onFinalizeSale}
-            paymentAmountInput={props.paymentAmountInput}
-            onChangePaymentAmountInput={props.onChangePaymentAmountInput}
             launchAmount={props.launchAmount}
           />
         </Grid>
       </Box>
+
+      <PaymentAmountModal
+        isOpen={isAmountModalOpen}
+        initialAmount={props.launchAmount}
+        amountDue={props.amountDue}
+        formatPrice={props.formatPrice}
+        onClose={() => setIsAmountModalOpen(false)}
+        onConfirm={handleConfirmAmount}
+      />
 
       {itemToRemove && (
         <RemoveItemConfirmModal

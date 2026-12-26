@@ -11,6 +11,7 @@ import { Icon } from "@/components/store/base/Icon"
 import { CustomSelect, CustomSelectItem } from "@/components/store/base/CustomSelect"
 import { ClipboardList, Coins, ChevronRight, LayoutGrid } from "lucide-react"
 import { UI_STRINGS } from "@/constants/strings"
+import { loadTablesSettings, saveTablesSettings } from "@/lib/sync/tablesSettings"
 
 export interface MesasComandasSectionProps {
   onCancel: () => void
@@ -114,11 +115,21 @@ function MesasComandasConsumptionRulesCard({
 export const MesasComandasSection: React.FC<MesasComandasSectionProps> = ({
   onCancel, setCustomBack, setCustomTitle, onNavigate,
 }) => {
-  const [enabled, setEnabled] = React.useState(true)
-  const [tipoAtendimento, setTipoAtendimento] = React.useState<"mesas" | "comandas">("comandas")
-  const [limitarConsumo, setLimitarConsumo] = React.useState(false)
-  const [limiteValor, setLimiteValor] = React.useState("0,00")
+  const initial = React.useMemo(() => loadTablesSettings(), [])
+  const [enabled, setEnabled] = React.useState(initial.enabled)
+  const [tipoAtendimento, setTipoAtendimento] = React.useState<"mesas" | "comandas">(initial.mode)
+  const [limitarConsumo, setLimitarConsumo] = React.useState(initial.limitConsumption)
+  const [limiteValor, setLimiteValor] = React.useState(initial.consumptionLimit)
   const s = UI_STRINGS.tables
+
+  React.useEffect(() => {
+    saveTablesSettings({
+      enabled,
+      mode: tipoAtendimento,
+      limitConsumption: limitarConsumo,
+      consumptionLimit: limiteValor,
+    })
+  }, [enabled, tipoAtendimento, limitarConsumo, limiteValor])
 
   React.useEffect(() => {
     setCustomBack?.(() => () => onCancel())

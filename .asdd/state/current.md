@@ -1,13 +1,13 @@
 # Current State
 
 ## Última atualização
-Ciclo #490 — Refactor: Ajuste de espaçamento do menu principal de Estoque para gap 2.5 — 2026-08-18
+Ciclos #786–#791 — Concluídos — 2026-12-26
 
 ## Status do ciclo ativo
 IDLE
 
 ## Ciclo em andamento
-Nenhum
+#791
 
 
 
@@ -37,6 +37,13 @@ Nenhum
 COMPLETO — Truth estabelecido
 
 ## Implementado
+- [Ciclo #785] Padronizados os EmptyStates das seções "CPF/CNPJ autorizados a obter o XML" e "Instituições financeiras" no componente `NotaFiscalSection.tsx` utilizando o componente oficial do Design System com `CircularIcon` e strings centralizadas em `UI_STRINGS.fiscal`.
+- [Ciclo #784] Corrigido ReferenceError (`UI_STRINGS is not defined`) importando `UI_STRINGS` de `@/constants/strings` em `src/components/store/sections/pdv/settings/fiscal/NotaFiscalSection.tsx`.
+- [Ciclo #781] Automatizada a extração e substituição de +200 strings hardcoded para UI_STRINGS sem quebrar parser.
+- [Ciclo #781] Erradicadas todas as violações arquiteturais de lint (zero erros em npm run lint), garantindo alinhamento estrito às tags base.
+- [Ciclo #781] Mapeadas as primitivas de HTML (div, span, etc) para Box e Font da camada base em mais de 10 arquivos.
+- [Ciclo #781] Corrigidos os SVGs de DadosLojaModal.tsx substituindo-os por imports da Lucide.
+- [Ciclo #781] Resolvidos os loops de estado em ContaDigitalSection.tsx e CatalogoProdutosSection.tsx (desacoplando do render cycle).
 - Ajustado o espaçamento entre os cards do menu principal na tela de Estoque (`EstoqueSection.tsx`) de `gap={5}` (`gap-6`) para `gap={2.5}` (`gap-2.5`), em total conformidade com os tokens oficiais do Design System.
 - Removida a prop `variant` e ramos alternativos do componente `EmptyState.tsx`, fixando a renderização no padrão único oficial com `bg="bg-brand-primary/10"`, `radius="default"` e `CircularIcon`. Limpas 100% das passagens da prop `variant` em `NegociacoesSection.tsx`, `VendasSection.tsx`, `DevolucaoSection.tsx`, `ContasAReceberSection.tsx` e `AutorizacoesSection.tsx`.
 - Refatorado o gerador de comprovante PDF ([generateSaleReceipt.ts](file:///c:/Users/Marcos/Desktop/pra%20usar%20dps/5%20-%20Trabalho/PDV/navelo/src/lib/pdf/generateSaleReceipt.ts)) para adequação fiel ao formato padrão de impressoras térmicas de cupom (bobina de 80mm contínua), com fundo 100% branco, texto monocromático preto, dados da empresa, indicação "NÃO É UM DOCUMENTO FISCAL", "VENDA {código}", tabela simplificada com colunas Descrição / Qtd / Un / Vl Unit / Vl Total, linha de TOTAL R$ X,XX, tabela Forma pagamento / Valor pago, data/hora com segundos e rodapé "Obrigado, volte sempre!".

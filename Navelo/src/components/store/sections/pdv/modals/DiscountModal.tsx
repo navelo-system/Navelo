@@ -81,6 +81,7 @@ function DiscountInputs({
         variant="outlined-label"
         mask="percent"
         label={m.percentDiscountLabel}
+        mobileLabel={m.percentDiscountMobileLabel}
         placeholder={UI_STRINGS.common.percentPlaceholder}
         value={percentInput}
         onChange={onPercentChange}
@@ -90,6 +91,7 @@ function DiscountInputs({
         variant="outlined-label"
         mask="currency"
         label={m.reaisDiscountLabel}
+        mobileLabel={m.reaisDiscountMobileLabel}
         placeholder={UI_STRINGS.common.currencyPlaceholder}
         value={reaisInput}
         onChange={onReaisChange}

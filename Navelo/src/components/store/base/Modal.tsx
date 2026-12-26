@@ -50,6 +50,7 @@ interface SidebarContentProps {
   title?: string
   children: React.ReactNode
   footer?: React.ReactNode
+  customActions?: React.ReactNode
   onClose: () => void
 }
 
@@ -60,6 +61,7 @@ function SidebarModalContent({
   title,
   children,
   footer,
+  customActions,
   onClose,
 }: SidebarContentProps) {
   return (
@@ -83,7 +85,10 @@ function SidebarModalContent({
         <div className="p-5">
           <Stack direction="row" align="center" justify="between" w="full">
             <Font variant="h3" text={title ?? ""} />
-            <Button variant="secondary-pill-icon-xs" icon={X} onClick={onClose} />
+            <Stack direction="row" align="center" gap={2.5}>
+              {customActions}
+              <Button variant="secondary-pill-icon-xs" icon={X} onClick={onClose} />
+            </Stack>
           </Stack>
         </div>
         <div className="h-[1px] w-full bg-border" />
@@ -430,6 +435,7 @@ export function Modal(props: ModalProps) {
         dialogStyle={dialogStyle}
         title={title}
         footer={footer}
+        customActions={props.customActions}
         onClose={handleClose}
       >
         {children}

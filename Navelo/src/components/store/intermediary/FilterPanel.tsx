@@ -83,6 +83,8 @@ function DateRangeSelector(props: DateRangeSelectorProps) {
       {props.startDate !== undefined && (
         <Input
           variant="date"
+          includeTime={true}
+          defaultTime="00:00"
           label={common.startDate}
           value={props.startDate}
           onChange={(e) => props.onStartDateChange?.(e.target.value)}
@@ -92,6 +94,8 @@ function DateRangeSelector(props: DateRangeSelectorProps) {
       {props.endDate !== undefined && (
         <Input
           variant="date"
+          includeTime={true}
+          defaultTime="23:59"
           label={common.endDate}
           value={props.endDate}
           onChange={(e) => props.onEndDateChange?.(e.target.value)}
@@ -159,7 +163,7 @@ function FilterPanelFooter({ onFilter }: FilterPanelFooterProps) {
 }
 
 export function FilterPanel(props: FilterPanelProps) {
-  const title = props.title ?? "Filtros"
+  const title = props.title ?? UI_STRINGS.common.filter
   const isBorderless = Boolean(props.borderless)
 
   return (

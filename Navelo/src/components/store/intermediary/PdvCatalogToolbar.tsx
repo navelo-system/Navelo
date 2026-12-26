@@ -7,6 +7,7 @@ import { Button } from "@/components/store/base/Button"
 import { Input } from "@/components/store/base/Input"
 import { ViewModeToggle } from "@/components/store/intermediary/ViewModeToggle"
 import { Search, X, Camera, ShoppingCart } from "lucide-react"
+import { UI_STRINGS } from "@/constants/strings"
 
 const SEARCH_ANIMATION_MS = 200
 
@@ -70,7 +71,7 @@ function ExpandableSearchOverlay({
           />
         </Box>
         <Box shrink="0">
-          <Button variant="secondary-pill-icon" icon={X} onClick={onClose} />
+          <Button variant="primary-soft-pill-icon" icon={X} onClick={onClose} />
         </Box>
       </Stack>
     </Box>
@@ -80,7 +81,7 @@ function ExpandableSearchOverlay({
 export const MobileHeaderSearch: React.FC<MobileHeaderSearchProps> = ({
   searchQuery,
   onSearchQueryChange,
-  placeholder = "Pesquisar...",
+  placeholder = UI_STRINGS.pdv.catalog.searchPlaceholder,
   children,
   isOpen: controlledIsOpen,
   onOpenChange,
@@ -119,7 +120,7 @@ export const MobileHeaderSearch: React.FC<MobileHeaderSearchProps> = ({
       >
         <Stack direction="row" align="center" justify="end" gap={2.5}>
           <Button
-            variant="secondary-pill-icon"
+            variant="primary-soft-pill-icon"
             icon={Search}
             onClick={handleOpen}
           />
@@ -160,7 +161,7 @@ export const PdvCatalogToolbar: React.FC<PdvCatalogToolbarProps> = ({
           {onOpenScanner && (
             <Box display="block md:hidden">
               <Button
-                variant="secondary-pill-icon"
+                variant="primary-soft-pill-icon"
                 icon={Camera}
                 onClick={onOpenScanner}
               />
@@ -169,7 +170,7 @@ export const PdvCatalogToolbar: React.FC<PdvCatalogToolbarProps> = ({
           {onOpenCart && (
             <Box display="block md:hidden">
               <Button
-                variant="secondary-pill-icon"
+                variant="primary-soft-pill-icon"
                 icon={ShoppingCart}
                 onClick={onOpenCart}
               />

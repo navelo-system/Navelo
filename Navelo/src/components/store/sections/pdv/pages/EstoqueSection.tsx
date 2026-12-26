@@ -9,6 +9,7 @@ import { Button } from "@/components/store/base/Button"
 import { InventoryAuditTable } from "@/components/store/advanced/InventoryAuditTable"
 import { InvoicesTable } from "@/components/store/advanced/InvoicesTable"
 import { ManualStockEntriesTable } from "@/components/store/advanced/ManualStockEntriesTable"
+import { PrintStatusModal } from "@/components/store/sections/pdv/modals/PrintStatusModal"
 import { ChevronRight, ClipboardList, FileText, PlusCircle, Filter } from "lucide-react"
 import { UI_STRINGS } from "@/constants/strings"
 
@@ -51,7 +52,7 @@ function resolveEstoqueTitle(
     if (subMode === "novo") return s.balancoCardTitle
     if (subMode === "grupos") return s.groupsLabel
     if (subMode === "sem_contagem") return s.uncountedProductsTitle
-    return "Balanços de estoque"
+    return s.balancosHistoryTitle
   }
   if (view === "notas") return s.invoicesTitle
   if (view === "entrada_manual") return s.adjustStockButton
@@ -67,9 +68,7 @@ interface ResolveCustomActionsParams {
 function resolveEstoqueCustomActions(p: ResolveCustomActionsParams): React.ReactNode | null {
   if (p.estoqueView === "balanco" && p.balancoSubMode === "history") {
     return (
-      <Box display="block md:hidden">
-        <Button variant="primary-pill-icon" icon={Filter} onClick={() => p.setIsFilterDrawerOpen(true)} />
-      </Box>
+      <Button variant="primary-pill-icon" icon={Filter} onClick={() => p.setIsFilterDrawerOpen(true)} />
     )
   }
   return null
@@ -183,6 +182,7 @@ export const EstoqueSection: React.FC<EstoqueSectionProps> = ({
 
   const [balancoSubMode, setBalancoSubMode] = React.useState<BalancoSubMode>("history")
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = React.useState(false)
+  const [unavailableNoticeMessage, setUnavailableNoticeMessage] = React.useState<string | null>(null)
 
   useEstoqueScrollPreserver(estoqueView)
 
@@ -205,6 +205,7 @@ export const EstoqueSection: React.FC<EstoqueSectionProps> = ({
           <InventoryAuditTable
             mode={balancoSubMode} searchQuery="" onCancel={() => setEstoqueView("menu")}
             onModeChange={(mode) => setBalancoSubMode(mode)} isFilterDrawerOpen={isFilterDrawerOpen}
+            onOpenFilterDrawer={() => setIsFilterDrawerOpen(true)}
             onCloseFilterDrawer={() => setIsFilterDrawerOpen(false)}
             setCustomBack={setCustomBack} setCustomTitle={setCustomTitle} setCustomActions={setCustomActions}
           />
@@ -213,8 +214,8 @@ export const EstoqueSection: React.FC<EstoqueSectionProps> = ({
           <InvoicesTable
             invoices={invoices}
             onCancel={() => setEstoqueView("menu")}
-            onImportXml={() => {}}
-            onImportSefaz={() => {}}
+            onImportXml={() => setUnavailableNoticeMessage(UI_STRINGS.inventory.importXmlUnavailableNotice)}
+            onImportSefaz={() => setUnavailableNoticeMessage(UI_STRINGS.inventory.importSefazUnavailableNotice)}
             setCustomBack={setCustomBack}
             setCustomTitle={setCustomTitle}
             setCustomActions={setCustomActions}
@@ -229,6 +230,11 @@ export const EstoqueSection: React.FC<EstoqueSectionProps> = ({
           />
         )}
       </Stack>
+      <PrintStatusModal
+        isOpen={unavailableNoticeMessage !== null}
+        onClose={() => setUnavailableNoticeMessage(null)}
+        message={unavailableNoticeMessage ?? ""}
+      />
     </Box>
   )
 }

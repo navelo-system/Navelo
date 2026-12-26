@@ -40,6 +40,7 @@ export interface InventoryAuditTableProps {
   onSave?: (products: BalancoProduct[]) => void
   onModeChange?: (mode: AuditTableMode) => void
   isFilterDrawerOpen?: boolean
+  onOpenFilterDrawer?: () => void
   onCloseFilterDrawer?: () => void
   setCustomBack?: (cb: (() => void) | null) => void
   setCustomTitle?: (title: string | null) => void
@@ -123,13 +124,6 @@ function AuditHistoryView({
   return (
     <Stack direction="col" mobileDirection="row" gap={5} w="full" h="full" align="stretch" flex="1" minH="0">
       <AuditHistoryList filteredSessions={filteredSessions} onSelectSession={onSelectSession} onOpenNovo={onOpenNovo} />
-      <Box display="hidden md:flex" direction="col" h="full" minH="0" shrink="0">
-        <FilterPanel
-          selectedPeriod={selectedPeriod} onPeriodChange={onPeriodChange} startDate={startDate} onStartDateChange={setStartDate}
-          endDate={endDate} onEndDateChange={setEndDate} statusOptions={statusOptions} selectedStatusIds={selectedStatusIds}
-          onStatusToggle={(id) => toggleStatus(id as "pendente" | "finalizado")} onFilter={onFilter}
-        />
-      </Box>
       <Modal isOpen={isFilterDrawerOpen} onClose={onCloseFilterDrawer || (() => {})} title={common.filter} variant="sidebar">
         <FilterPanel
           hideTitle borderless selectedPeriod={selectedPeriod} onPeriodChange={onPeriodChange}
@@ -148,13 +142,20 @@ function AuditProductSearchDropdown({
   filteredProducts,
   onSelect,
   noProductsLabel,
+  isOutOfGroupMatch,
+  outOfGroupLabel,
 }: {
   isOpen: boolean
   filteredProducts: Product[]
   onSelect: (p: Product) => void
   noProductsLabel: string
+  isOutOfGroupMatch?: boolean
+  outOfGroupLabel?: string
 }) {
   if (!isOpen) return null
+  const emptyIcon = isOutOfGroupMatch ? AlertTriangle : Package
+  const emptyColor = isOutOfGroupMatch ? "warning" : "muted"
+  const emptyText = isOutOfGroupMatch && outOfGroupLabel ? outOfGroupLabel : noProductsLabel
 
   return (
     <Box
@@ -196,8 +197,8 @@ function AuditProductSearchDropdown({
       ) : (
         <Box padding={5} display="flex" align="center" justify="center" w="full">
           <Stack direction="row" align="center" gap={2.5}>
-            <Icon icon={Package} size={16} color="muted" />
-            <Font variant="body-sm-medium" color="muted" text={noProductsLabel} />
+            <Icon icon={emptyIcon} size={16} color={emptyColor} />
+            <Font variant="body-sm-medium" color={emptyColor} text={emptyText} />
           </Stack>
         </Box>
       )}
@@ -227,12 +228,116 @@ function AuditQuantityAdjuster({
   )
 }
 
+function matchesProductQuery(p: Product, q: string): boolean {
+  if (p.name.toLowerCase().includes(q)) return true
+  if (p.category && p.category.toLowerCase().includes(q)) return true
+  if (p.barcode && p.barcode.toLowerCase().includes(q)) return true
+  return Array.isArray(p.barcodes) && p.barcodes.some((code) => code.toLowerCase().includes(q))
+}
+
+function matchesExactProductCodeOrName(p: Product, q: string): boolean {
+  if (p.name.toLowerCase() === q) return true
+  if (p.barcode && p.barcode.toLowerCase() === q) return true
+  return Array.isArray(p.barcodes) && p.barcodes.some((code) => code.toLowerCase() === q)
+}
+
+function checkIsOutOfGroupMatch(p: {
+  searchQuery: string
+  outOfGroupProducts: Product[]
+  filteredCount: number
+  selectedProductName?: string
+}): boolean {
+  const q = p.searchQuery.trim().toLowerCase()
+  if (!q || p.outOfGroupProducts.length === 0) return false
+  if (p.selectedProductName && p.selectedProductName.toLowerCase() === q) return false
+  const hasAnyOutOfGroup = p.outOfGroupProducts.some((prod) => matchesProductQuery(prod, q))
+  if (!hasAnyOutOfGroup) return false
+  if (p.filteredCount === 0) return true
+  return p.outOfGroupProducts.some((prod) => matchesExactProductCodeOrName(prod, q))
+}
+
+function AuditOutOfGroupNoticeModal({
+  isOpen,
+  onClose,
+}: {
+  isOpen: boolean
+  onClose: () => void
+}) {
+  const common = UI_STRINGS.common
+  const inv = UI_STRINGS.inventory
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={common.notice}
+      successText={common.close}
+      onSuccess={onClose}
+      showCancelButton={false}
+    >
+      <Font variant="body" text={inv.productOutOfSelectedGroupsNotice} />
+    </Modal>
+  )
+}
+
+function AuditNovoSearchInputBlock({
+  searchQuery,
+  onSearchQueryChange,
+  isOpen,
+  setIsOpen,
+  filteredProducts,
+  onSelectProduct,
+  isOutOfGroupMatch,
+  onEnterOutOfGroup,
+}: {
+  searchQuery: string
+  onSearchQueryChange: (q: string) => void
+  isOpen: boolean
+  setIsOpen: (v: boolean) => void
+  filteredProducts: Product[]
+  onSelectProduct: (p: Product) => void
+  isOutOfGroupMatch: boolean
+  onEnterOutOfGroup: () => void
+}) {
+  const inv = UI_STRINGS.inventory
+  return (
+    <Stack gap={1} w="full">
+      <Box position="relative" w="full">
+        <Input
+          variant="outlined-label"
+          label={inv.productFieldLabel}
+          placeholder={inv.searchProductPlaceholder}
+          value={searchQuery}
+          onFocus={() => setIsOpen(true)}
+          onChange={(e) => { onSearchQueryChange(e.target.value); setIsOpen(true) }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && isOutOfGroupMatch) {
+              e.preventDefault(); setIsOpen(false); onEnterOutOfGroup()
+            }
+          }}
+          iconRight={searchQuery ? X : undefined}
+          onIconRightClick={() => { onSearchQueryChange(""); setIsOpen(false) }}
+        />
+        <AuditProductSearchDropdown
+          isOpen={isOpen}
+          filteredProducts={filteredProducts}
+          onSelect={(p) => { onSelectProduct(p); setIsOpen(false) }}
+          noProductsLabel={inv.noProductsAvailable}
+          isOutOfGroupMatch={isOutOfGroupMatch}
+          outOfGroupLabel={inv.productOutOfSelectedGroupsNotice}
+        />
+      </Box>
+      <Font variant="auxiliary" color="muted" text={inv.searchProductHelp} />
+    </Stack>
+  )
+}
+
 function AuditNovoProductSelector({
-  countQuantity, setCountQuantity, availableProducts, selectedProduct, onSelectProduct, onAddItem,
+  countQuantity, setCountQuantity, availableProducts, outOfGroupProducts, selectedProduct, onSelectProduct, onAddItem,
   searchQuery, onSearchQueryChange,
 }: {
   countQuantity: number; setCountQuantity: React.Dispatch<React.SetStateAction<number>>
   availableProducts: Product[]
+  outOfGroupProducts: Product[]
   selectedProduct: { id: string; name: string; category: string; stock: number } | null
   onSelectProduct: (p: Product) => void
   onAddItem: () => void
@@ -241,6 +346,7 @@ function AuditNovoProductSelector({
 }) {
   const inv = UI_STRINGS.inventory
   const [isOpen, setIsOpen] = React.useState(false)
+  const [isOutOfGroupModalOpen, setIsOutOfGroupModalOpen] = React.useState(false)
   const containerRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
@@ -255,59 +361,40 @@ function AuditNovoProductSelector({
 
   const filteredProducts = React.useMemo(() => {
     if (!searchQuery.trim()) return availableProducts
-    const q = searchQuery.toLowerCase()
-    return availableProducts.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.category && p.category.toLowerCase().includes(q)) ||
-        (p.barcode && p.barcode.toLowerCase().includes(q))
-    )
+    const q = searchQuery.trim().toLowerCase()
+    return availableProducts.filter((prod) => matchesProductQuery(prod, q))
   }, [availableProducts, searchQuery])
 
-  const handleSelect = (p: Product) => {
-    onSelectProduct(p)
-    setIsOpen(false)
-  }
+  const isOutOfGroupMatch = React.useMemo(
+    () => checkIsOutOfGroupMatch({
+      searchQuery, outOfGroupProducts, filteredCount: filteredProducts.length, selectedProductName: selectedProduct?.name,
+    }),
+    [searchQuery, outOfGroupProducts, filteredProducts.length, selectedProduct?.name]
+  )
 
   return (
     <Box ref={containerRef} position="relative" bg="bg-white" padding={5} radius="default" h="fit-content" w="full">
       <Stack gap={5} w="full">
-        <Stack gap={1} w="full">
-          <Box position="relative" w="full">
-            <Input
-              variant="outlined-label"
-              label={inv.productFieldLabel}
-              placeholder={inv.searchProductPlaceholder}
-              value={searchQuery}
-              onFocus={() => setIsOpen(true)}
-              onChange={(e) => {
-                onSearchQueryChange(e.target.value)
-                setIsOpen(true)
-              }}
-              iconRight={searchQuery ? X : undefined}
-              onIconRightClick={() => {
-                onSearchQueryChange("")
-                setIsOpen(false)
-              }}
-            />
-
-            <AuditProductSearchDropdown
-              isOpen={isOpen}
-              filteredProducts={filteredProducts}
-              onSelect={handleSelect}
-              noProductsLabel={inv.noProductsAvailable}
-            />
-          </Box>
-          <Font variant="auxiliary" color="muted" text={inv.searchProductHelp} />
-        </Stack>
-
+        <AuditNovoSearchInputBlock
+          searchQuery={searchQuery} onSearchQueryChange={onSearchQueryChange}
+          isOpen={isOpen} setIsOpen={setIsOpen} filteredProducts={filteredProducts}
+          onSelectProduct={onSelectProduct} isOutOfGroupMatch={isOutOfGroupMatch}
+          onEnterOutOfGroup={() => setIsOutOfGroupModalOpen(true)}
+        />
+        {isOutOfGroupMatch && (
+          <Warning
+            variant="warning" icon={AlertTriangle}
+            title={inv.productOutOfSelectedGroupsTitle} text={inv.productOutOfSelectedGroupsNotice}
+          />
+        )}
         <AuditNovoAddRow
-          countQuantity={countQuantity}
-          setCountQuantity={setCountQuantity}
-          selectedProduct={selectedProduct}
-          onAddItem={onAddItem}
+          countQuantity={countQuantity} setCountQuantity={setCountQuantity}
+          selectedProduct={selectedProduct} onAddItem={onAddItem}
         />
       </Stack>
+      <AuditOutOfGroupNoticeModal
+        isOpen={isOutOfGroupModalOpen} onClose={() => setIsOutOfGroupModalOpen(false)}
+      />
     </Box>
   )
 }
@@ -403,7 +490,7 @@ function AuditNovoItemsList({
 }
 
 function AuditNovoView({
-  addedItems, selectedProduct, countQuantity, setCountQuantity, availableProducts,
+  addedItems, selectedProduct, countQuantity, setCountQuantity, availableProducts, outOfGroupProducts,
   onSelectProduct, onAddItem, onRemoveItem, onContinue,
   onOpenGrupos, groupsSummary,
   searchQuery, onSearchQueryChange,
@@ -412,6 +499,7 @@ function AuditNovoView({
   selectedProduct: { id: string; name: string; category: string; stock: number } | null
   countQuantity: number; setCountQuantity: React.Dispatch<React.SetStateAction<number>>
   availableProducts: Product[]
+  outOfGroupProducts: Product[]
   onSelectProduct: (p: Product) => void
   onAddItem: () => void; onRemoveItem: (id: string) => void
   onContinue: () => void
@@ -433,7 +521,7 @@ function AuditNovoView({
       <Box order="1" mdOrder="2" mdFlex="1" shrink="0" position="relative" w="full">
         <AuditNovoProductSelector
           countQuantity={countQuantity} setCountQuantity={setCountQuantity}
-          availableProducts={availableProducts} selectedProduct={selectedProduct}
+          availableProducts={availableProducts} outOfGroupProducts={outOfGroupProducts} selectedProduct={selectedProduct}
           onSelectProduct={onSelectProduct} onAddItem={onAddItem}
           searchQuery={searchQuery} onSearchQueryChange={onSearchQueryChange}
         />
@@ -496,7 +584,7 @@ export function formatSelectedGroupsSummary(
   allOptions: GroupOptionItem[],
   inv: typeof UI_STRINGS.inventory
 ): string {
-  if (selectedIds.length === 0) return "Nenhum grupo selecionado"
+  if (selectedIds.length === 0) return inv.noGroupsSelected
   if (selectedIds.length === allOptions.length) return inv.allGroupsSelected
   if (selectedIds.length === 1) {
     const found = allOptions.find((o) => o.id === selectedIds[0])
@@ -666,25 +754,46 @@ function AuditResumoHeader({
   )
 }
 
+function getSelectedGroupNamesSet(
+  effectiveSelectedGroupIds: string[],
+  allGroupOptions: GroupOptionItem[]
+): Set<string> {
+  return new Set(
+    allGroupOptions
+      .filter((o) => effectiveSelectedGroupIds.includes(o.id))
+      .map((o) => o.name.toUpperCase())
+  )
+}
+
+function getAvailableProductsForGroups(p: {
+  dbProducts: Product[] | undefined
+  effectiveSelectedGroupIds: string[]
+  allGroupOptions: GroupOptionItem[]
+  addedItems: InventoryAuditItem[]
+}): Product[] {
+  if (!p.dbProducts || p.dbProducts.length === 0) return []
+  const addedIds = new Set(p.addedItems.map((i) => i.productId))
+  const selectedGroupNames = getSelectedGroupNamesSet(p.effectiveSelectedGroupIds, p.allGroupOptions)
+
+  return p.dbProducts.filter((prod) => {
+    if (addedIds.has(prod.id)) return false
+    const catUpper = (prod.category || UI_STRINGS.inventory.noGroupLabel).toUpperCase()
+    return selectedGroupNames.has(catUpper)
+  })
+}
+
 function getUncountedProducts(
   dbProducts: Product[] | undefined,
   effectiveSelectedGroupIds: string[],
   allGroupOptions: GroupOptionItem[],
   addedItems: InventoryAuditItem[]
 ): Product[] {
-  if (!dbProducts || dbProducts.length === 0) return []
-  const addedIds = new Set(addedItems.map((i) => i.productId))
-  const selectedGroupNames = new Set(
-    allGroupOptions
-      .filter((o) => effectiveSelectedGroupIds.includes(o.id))
-      .map((o) => o.name.toUpperCase())
-  )
-
-  return dbProducts.filter((p) => {
-    if (addedIds.has(p.id)) return false
-    const catUpper = (p.category || "SEM GRUPO").toUpperCase()
-    return selectedGroupNames.has(catUpper)
-  })
+  return getAvailableProductsForGroups({
+    dbProducts,
+    effectiveSelectedGroupIds,
+    allGroupOptions,
+    addedItems,
+  }).filter((p) => (p.stock ?? 0) < 0)
 }
 
 function AuditQuantityValueDisplay({
@@ -895,6 +1004,35 @@ function AuditProdutosSemContagemView({
   )
 }
 
+function AuditFinalizeConfirmModal({
+  isOpen,
+  onClose,
+  onConfirm,
+}: {
+  isOpen: boolean
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const inv = UI_STRINGS.inventory
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={inv.finalizeAuditModalTitle}
+      showCancelButton={true}
+      cancelText={inv.cancelButton}
+      successText={inv.finalizeButton}
+      onSuccess={() => {
+        onClose()
+        onConfirm()
+      }}
+    >
+      <Font variant="body" text={inv.finalizeAuditModalDescription} />
+    </Modal>
+  )
+}
+
 function AuditResumoFinalView({
   items, onSaveDraft, onFinalize,
 }: {
@@ -903,6 +1041,7 @@ function AuditResumoFinalView({
   onFinalize: () => void
 }) {
   const inv = UI_STRINGS.inventory
+  const [isFinalizeModalOpen, setIsFinalizeModalOpen] = React.useState(false)
 
   return (
     <Box flex="1" position="relative" h="full" display="flex" direction="col" justify="between">
@@ -943,8 +1082,14 @@ function AuditResumoFinalView({
 
       <Stack direction="row" gap={2.5} w="full">
         <Button variant="secondary" label={inv.saveButton} fullWidth onClick={onSaveDraft} />
-        <Button variant="primary" label={inv.finalizeButton} fullWidth onClick={onFinalize} />
+        <Button variant="primary" label={inv.finalizeButton} fullWidth onClick={() => setIsFinalizeModalOpen(true)} />
       </Stack>
+
+      <AuditFinalizeConfirmModal
+        isOpen={isFinalizeModalOpen}
+        onClose={() => setIsFinalizeModalOpen(false)}
+        onConfirm={onFinalize}
+      />
     </Box>
   )
 }
@@ -1278,6 +1423,7 @@ interface AuditTableRouterProps {
   filteredSessions: InventoryAuditEntity[]
   s: ReturnType<typeof useInventoryAuditState>
   availableProducts: Product[]
+  outOfGroupProducts: Product[]
   uncountedProducts: Product[]
   allGroupOptions: GroupOptionItem[]
   effectiveSelectedGroupIds: string[]
@@ -1313,7 +1459,7 @@ function AuditTableRouter(p: AuditTableRouterProps) {
     return (
       <AuditNovoView
         addedItems={p.s.addedItems} selectedProduct={p.s.selectedProduct} countQuantity={p.s.countQuantity}
-        setCountQuantity={p.s.setCountQuantity} availableProducts={p.availableProducts}
+        setCountQuantity={p.s.setCountQuantity} availableProducts={p.availableProducts} outOfGroupProducts={p.outOfGroupProducts}
         onSelectProduct={p.s.handleSelectProduct} onAddItem={p.s.handleAddItem}
         onRemoveItem={(id) => p.s.setAddedItems((prev) => prev.filter((i) => i.productId !== id))}
         onContinue={p.onNovoContinue} onOpenGrupos={() => p.onModeChange?.("grupos")} groupsSummary={p.groupsSummary}
@@ -1495,7 +1641,7 @@ function resolveAuditTitle(mode: AuditTableMode, inv: typeof UI_STRINGS.inventor
   if (mode === "sem_contagem") return inv.uncountedProductsTitle
   if (mode === "resumo") return inv.balancoSummaryTitle
   if (mode === "novo") return inv.balancoCardTitle
-  if (mode === "history") return "Balanços de estoque"
+  if (mode === "history") return inv.balancosHistoryTitle
   return null
 }
 
@@ -1512,9 +1658,7 @@ function resolveAuditActions(
 ): React.ReactNode | null {
   if (mode === "history") {
     return (
-      <Box display="block md:hidden">
-        <Button variant="primary-pill-icon" icon={Filter} onClick={() => p.onOpenFilterDrawer?.()} />
-      </Box>
+      <Button variant="primary-pill-icon" icon={Filter} onClick={() => p.onOpenFilterDrawer?.()} />
     )
   }
   if (mode === "grupos") {
@@ -1579,10 +1723,65 @@ function useAuditHeaderSync(p: AuditHeaderSyncParams) {
   }, [mode, groupSearchQuery, setGroupSearchQuery, inv, hasUnsavedItems, isHistoricalResumo, hasUncounted])
 }
 
+function useAuditDerivedLists(p: {
+  dbProducts: Product[] | undefined
+  dbCategories: Category[] | undefined
+  dbInventoryAudits: InventoryAuditEntity[] | undefined
+  s: ReturnType<typeof useInventoryAuditState>
+  searchQuery: string
+}) {
+  const inv = UI_STRINGS.inventory
+  const allGroupOptions = React.useMemo(
+    () => buildGroupOptions(p.dbCategories, p.dbProducts, inv.noGroupLabel, inv.noSubgroupLabel),
+    [p.dbCategories, p.dbProducts, inv.noGroupLabel, inv.noSubgroupLabel]
+  )
+  const effectiveSelectedGroupIds = React.useMemo(
+    () => (p.s.selectedGroupIds !== null ? p.s.selectedGroupIds : allGroupOptions.map((o) => o.id)),
+    [p.s.selectedGroupIds, allGroupOptions]
+  )
+  const groupsSummary = React.useMemo(
+    () => formatSelectedGroupsSummary(effectiveSelectedGroupIds, allGroupOptions, inv),
+    [effectiveSelectedGroupIds, allGroupOptions, inv]
+  )
+  const uncountedProducts = React.useMemo(
+    () => getUncountedProducts(p.dbProducts, effectiveSelectedGroupIds, allGroupOptions, p.s.addedItems),
+    [p.dbProducts, effectiveSelectedGroupIds, allGroupOptions, p.s.addedItems]
+  )
+  const allAudits = React.useMemo(() => (Array.isArray(p.dbInventoryAudits) ? p.dbInventoryAudits : []), [p.dbInventoryAudits])
+  const filteredSessions = React.useMemo(
+    () => filterAuditSessions(allAudits, {
+      statusFilters: p.s.appliedFilters.statusFilters,
+      searchQuery: p.searchQuery,
+      startDate: p.s.appliedFilters.startDate,
+      endDate: p.s.appliedFilters.endDate,
+    }),
+    [allAudits, p.s.appliedFilters, p.searchQuery]
+  )
+  const availableProductsForSelector = React.useMemo(
+    () => getAvailableProductsForGroups({
+      dbProducts: p.dbProducts, effectiveSelectedGroupIds, allGroupOptions, addedItems: p.s.addedItems,
+    }),
+    [p.dbProducts, effectiveSelectedGroupIds, allGroupOptions, p.s.addedItems]
+  )
+  const outOfGroupProducts = React.useMemo(() => {
+    if (!p.dbProducts || p.dbProducts.length === 0) return []
+    const selectedGroupNames = getSelectedGroupNamesSet(effectiveSelectedGroupIds, allGroupOptions)
+    return p.dbProducts.filter((prod) => !selectedGroupNames.has((prod.category || inv.noGroupLabel).toUpperCase()))
+  }, [p.dbProducts, effectiveSelectedGroupIds, allGroupOptions, inv.noGroupLabel])
+
+  return {
+    allGroupOptions, effectiveSelectedGroupIds, groupsSummary, uncountedProducts,
+    filteredSessions, availableProductsForSelector, outOfGroupProducts,
+  }
+}
+
 export function InventoryAuditTable(props: InventoryAuditTableProps) {
   const mode = props.mode || "history"
   const searchQuery = props.searchQuery || ""
-  const isFilterDrawerOpen = props.isFilterDrawerOpen || false
+  const [internalFilterDrawerOpen, setInternalFilterDrawerOpen] = React.useState(false)
+  const isFilterDrawerOpen = props.isFilterDrawerOpen ?? internalFilterDrawerOpen
+  const handleOpenFilterDrawer = props.onOpenFilterDrawer ?? (() => setInternalFilterDrawerOpen(true))
+  const handleCloseFilterDrawer = props.onCloseFilterDrawer ?? (() => setInternalFilterDrawerOpen(false))
   const tenantCtx = useTenant()
   const tenantId = tenantCtx?.currentTenant?.id || "demo-tenant"
 
@@ -1591,58 +1790,30 @@ export function InventoryAuditTable(props: InventoryAuditTableProps) {
   const dbInventoryAudits = useInventoryAudits(tenantId)
   const s = useInventoryAuditState()
   const inv = UI_STRINGS.inventory
-
-  const allGroupOptions = React.useMemo(
-    () => buildGroupOptions(dbCategories, dbProducts, inv.noGroupLabel, inv.noSubgroupLabel),
-    [dbCategories, dbProducts, inv.noGroupLabel, inv.noSubgroupLabel]
-  )
-
-  const effectiveSelectedGroupIds = React.useMemo(
-    () => (s.selectedGroupIds !== null ? s.selectedGroupIds : allGroupOptions.map((o) => o.id)),
-    [s.selectedGroupIds, allGroupOptions]
-  )
-
-  const groupsSummary = React.useMemo(
-    () => formatSelectedGroupsSummary(effectiveSelectedGroupIds, allGroupOptions, inv),
-    [effectiveSelectedGroupIds, allGroupOptions, inv]
-  )
-
-  const uncountedProducts = React.useMemo(
-    () => getUncountedProducts(dbProducts, effectiveSelectedGroupIds, allGroupOptions, s.addedItems),
-    [dbProducts, effectiveSelectedGroupIds, allGroupOptions, s.addedItems]
-  )
-
-  const allAudits = React.useMemo(() => (Array.isArray(dbInventoryAudits) ? dbInventoryAudits : []), [dbInventoryAudits])
-  const filteredSessions = React.useMemo(
-    () => filterAuditSessions(allAudits, {
-      statusFilters: s.appliedFilters.statusFilters,
-      searchQuery,
-      startDate: s.appliedFilters.startDate,
-      endDate: s.appliedFilters.endDate,
-    }),
-    [allAudits, s.appliedFilters, searchQuery]
-  )
-
-  const availableProductsForSelector = uncountedProducts
+  const derived = useAuditDerivedLists({ dbProducts, dbCategories, dbInventoryAudits, s, searchQuery })
 
   const ops = useAuditOperations({
-    s, dbProducts, tenantId, groupsSummary, allGroupOptions, effectiveSelectedGroupIds, uncountedProducts, onModeChange: props.onModeChange,
+    s, dbProducts, tenantId, groupsSummary: derived.groupsSummary,
+    allGroupOptions: derived.allGroupOptions, effectiveSelectedGroupIds: derived.effectiveSelectedGroupIds,
+    uncountedProducts: derived.uncountedProducts, onModeChange: props.onModeChange,
   })
 
   useAuditHeaderSync({
     mode, groupSearchQuery: s.groupSearchQuery, setGroupSearchQuery: s.setGroupSearchQuery, inv,
     hasUnsavedItems: s.addedItems.length > 0, isHistoricalResumo: Boolean(s.selectedSession && s.selectedSession.status === "Finalizado"),
-    hasUncounted: uncountedProducts.length > 0, onOpenDiscardModal: () => s.setIsDiscardModalOpen(true),
+    hasUncounted: derived.uncountedProducts.length > 0, onOpenDiscardModal: () => s.setIsDiscardModalOpen(true),
     setCustomBack: props.setCustomBack, setCustomTitle: props.setCustomTitle, setCustomActions: props.setCustomActions, onModeChange: props.onModeChange,
-    onCancel: props.onCancel,
+    onCancel: props.onCancel, onOpenFilterDrawer: handleOpenFilterDrawer,
   })
 
   return (
     <Box position="relative" w="full" h="full" display="flex" direction="col" flex="1" minH="0">
       <AuditTableRouter
-        mode={mode} filteredSessions={filteredSessions} s={s} availableProducts={availableProductsForSelector}
-        uncountedProducts={uncountedProducts} allGroupOptions={allGroupOptions} effectiveSelectedGroupIds={effectiveSelectedGroupIds}
-        groupsSummary={groupsSummary} isFilterDrawerOpen={isFilterDrawerOpen} onCloseFilterDrawer={props.onCloseFilterDrawer}
+        mode={mode} filteredSessions={derived.filteredSessions} s={s}
+        availableProducts={derived.availableProductsForSelector} outOfGroupProducts={derived.outOfGroupProducts}
+        uncountedProducts={derived.uncountedProducts} allGroupOptions={derived.allGroupOptions}
+        effectiveSelectedGroupIds={derived.effectiveSelectedGroupIds} groupsSummary={derived.groupsSummary}
+        isFilterDrawerOpen={isFilterDrawerOpen} onCloseFilterDrawer={handleCloseFilterDrawer}
         onModeChange={props.onModeChange} onSaveDraft={ops.handleSaveDraft} onApplyChanges={ops.handleApplyChanges}
         onApplyPendingAudit={ops.handleApplyPendingAudit} onDeleteAudit={ops.handleDeleteAudit}
         onToggleGroup={ops.handleToggleGroup} onToggleSelectAll={ops.handleToggleSelectAll} onOpenNovo={ops.handleOpenNovo}

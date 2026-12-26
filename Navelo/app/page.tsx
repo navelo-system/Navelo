@@ -33,6 +33,7 @@ import { initialSync, processSyncQueue, subscribeToRealtimeSync } from "@/lib/da
 import { DEVICE_SYNC_SETTINGS_EVENT, isDeviceSyncEnabled, isLanSyncConfigured } from "@/lib/sync/deviceSyncSettings"
 import { startLanHubWatchdog } from "@/lib/sync/lanDiscovery"
 import { db, TabEntity } from "@/lib/dal/db"
+import { stripLeadingHash, formatElapsedNoLeadingZeros } from "@/lib/sync/tablesSettings"
 import { useLiveQuery } from "dexie-react-hooks"
 import {
   ShoppingBag,
@@ -209,12 +210,13 @@ function HomeContent() {
   const comandas = React.useMemo(() => {
     if (dbTabs && dbTabs.length > 0) {
       return dbTabs
-        .filter((t: TabEntity) => t.status === 'OPEN' || !t.status)
+        .filter((t: TabEntity) => t.status === "OPEN" || !t.status || t.is_bill_closed)
         .map((t: TabEntity) => ({
           id: t.id,
-          label: t.label || t.code || `#${t.id}`,
-          time: t.time || (t.created_at ? new Date(t.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "00:01"),
-          total: t.total || 0
+          label: stripLeadingHash(t.label || t.code || t.id),
+          time: formatElapsedNoLeadingZeros(t.created_at, t.time),
+          total: t.total || 0,
+          isBillClosed: Boolean(t.is_bill_closed),
         }))
     }
     return []
@@ -258,16 +260,35 @@ function HomeContent() {
   }
 
   const handleAddComanda = async (label: string) => {
+    const cleanLabel = stripLeadingHash(label)
     await dal.tabs.create({
       id: crypto.randomUUID(),
-      label: label,
-      time: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+      label: cleanLabel,
+      code: cleanLabel,
+      time: "0:00",
       total: 0.00,
       status: "OPEN",
+      is_bill_closed: false,
       created_at: new Date().toISOString(),
       company_id: tenantId || "demo-tenant",
       tenant_id: tenantId || "demo-tenant",
     })
+  }
+
+  const handleToggleBillClosed = async (id: string, closed: boolean) => {
+    try {
+      const existing = await db.tabs.get(id)
+      if (existing) {
+        await dal.tabs.update({ ...existing, is_bill_closed: closed, status: "OPEN" })
+      }
+    } catch (err) {
+      console.error("Erro ao atualizar status da conta na DAL:", err)
+    }
+  }
+
+  const handleStartAvulsoService = () => {
+    setActiveComandaId(`avulso-${Date.now()}`)
+    nav.navigate("#caixa")
   }
 
   const handleBatchCheckoutComandas = (comandaIds: string[]) => {
@@ -439,6 +460,8 @@ function HomeContent() {
                       onSelectComanda={handleSelectComanda}
                       comandas={comandas}
                       onAddComanda={handleAddComanda}
+                      onToggleBillClosed={handleToggleBillClosed}
+                      onStartAvulsoService={handleStartAvulsoService}
                       onBatchCheckoutComandas={handleBatchCheckoutComandas}
                       setCustomTitle={handleSetCustomTitle}
                       setCustomBack={handleSetCustomBack}

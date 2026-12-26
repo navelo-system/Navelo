@@ -53,47 +53,51 @@ export const PdvHeaderSection: React.FC<PdvHeaderSectionProps> = ({
   return (
     <Stack gap={0} w="full">
       <Box padding={2.5} bg="bg-brand-primary" w="full">
-        <Stack direction="row" align="center" justify="between" w="full" gap={2.5}>
-          {/* Lado Esquerdo: Identificação da Empresa e Operador */}
-          <Box shrink="0">
-            <Stack gap={1} align="start">
-              <Box cursor="pointer" onClick={() => onNavigate("dashboard")} shrink="0" display="flex">
-                <Font variant="h3" as="h1" color="brand-secondary" text={companyName} />
+        <Box w="full" display="flex" justify="center">
+          <Box w="full" maxW="820">
+            <Stack direction="row" align="center" justify="between" w="full" gap={2.5}>
+              {/* Lado Esquerdo: Identificação da Empresa e Operador */}
+              <Box shrink="0">
+                <Stack gap={1} align="start">
+                  <Box cursor="pointer" onClick={() => onNavigate("dashboard")} shrink="0" display="flex">
+                    <Font variant="h3" as="h1" color="brand-secondary" text={companyName} />
+                  </Box>
+                  <Button
+                    variant="ghost-secondary"
+                    label={operatorName}
+                    icon={LogOut}
+                    onClick={onLogout}
+                  />
+                </Stack>
               </Box>
-              <Button
-                variant="ghost-secondary"
-                label={operatorName}
-                icon={LogOut}
-                onClick={onLogout}
-              />
-            </Stack>
-          </Box>
 
-          {/* Lado Direito: Status de Sincronia e Olho */}
-          <Box shrink="0">
-            <Stack direction="row" align="center" justify="end" gap={2.5}>
-              <Button
-                variant={isSynced ? "secondary-pill-icon" : "outline-pill-icon"}
-                icon={isSynced ? Cloud : AlertTriangle}
-                title={statusText || (isSynced ? pdvHeader.syncedStatus : pdvHeader.localModeStatus)}
-                onClick={onSyncClick}
-              />
-              <Button
-                variant={hideValues ? "outline-pill-icon" : "secondary-pill-icon"}
-                icon={hideValues ? EyeOff : Eye}
-                onClick={() => {
-                  const next = !hideValues
-                  setHideValues(next)
-                  if (typeof window !== "undefined") {
-                    localStorage.setItem("hide-values", String(next))
-                    window.dispatchEvent(new Event("visibility-toggled"))
-                  }
-                }}
-                title={pdvHeader.toggleVisibility}
-              />
+              {/* Lado Direito: Status de Sincronia e Olho */}
+              <Box shrink="0">
+                <Stack direction="row" align="center" justify="end" gap={2.5}>
+                  <Button
+                    variant={isSynced ? "secondary-pill-icon" : "outline-pill-icon"}
+                    icon={isSynced ? Cloud : AlertTriangle}
+                    title={statusText || (isSynced ? pdvHeader.syncedStatus : pdvHeader.localModeStatus)}
+                    onClick={onSyncClick}
+                  />
+                  <Button
+                    variant={hideValues ? "outline-pill-icon" : "secondary-pill-icon"}
+                    icon={hideValues ? EyeOff : Eye}
+                    onClick={() => {
+                      const next = !hideValues
+                      setHideValues(next)
+                      if (typeof window !== "undefined") {
+                        localStorage.setItem("hide-values", String(next))
+                        window.dispatchEvent(new Event("visibility-toggled"))
+                      }
+                    }}
+                    title={pdvHeader.toggleVisibility}
+                  />
+                </Stack>
+              </Box>
             </Stack>
           </Box>
-        </Stack>
+        </Box>
       </Box>
       <Box h="h-[2px]" bg="bg-border" w="full" opacity="25" />
     </Stack>

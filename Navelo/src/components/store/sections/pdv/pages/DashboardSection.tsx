@@ -6,6 +6,7 @@ import { Stack } from "@/components/store/base/Stack"
 import { Grid } from "@/components/store/base/Grid"
 import { Warning } from "@/components/store/base/Warning"
 import { KpiCard } from "@/components/store/intermediary/KpiCard"
+import { CollapsibleAlertsCard, SystemAlertItem } from "@/components/store/intermediary/CollapsibleAlertsCard"
 import { BentoPDVModulesGrid } from "@/components/store/advanced/BentoPDVModulesGrid"
 import { useTenant } from "@/lib/context/TenantContext"
 import { ROLE_SHOW_KPIS, normalizeUserRole } from "@/lib/permissions"
@@ -296,7 +297,7 @@ function checkCompanyNotifications(dbCompany: Company | null | undefined, onNavi
 
   const d = UI_STRINGS.dashboard
   return [{
-    id: "company-incomplete-profile",
+    id: "company-data-incomplete",
     variant: "warning",
     title: d.incompleteCompanyTitle,
     text: formatString(d.incompleteCompanyText, { fields: missing.join(", ") }),
@@ -306,38 +307,118 @@ function checkCompanyNotifications(dbCompany: Company | null | undefined, onNavi
   }]
 }
 
-function checkSingleProductStock(p: Product, onNavigate: (v: string) => void): DashboardNotification | null {
-  if (p.active === false) return null
+function formatProductAlertCount(count: number): string {
   const d = UI_STRINGS.dashboard
-  const stock = p.stock ?? 0
-  const minStock = p.min_stock
-
-  if (stock <= 0) {
-    return {
-      id: `stock-depleted-${p.id}`, variant: "danger",
-      title: formatString(d.stockDepletedTitle, { product: p.name }), text: d.stockDepletedText,
-      icon: AlertTriangle, textButton: d.adjustStockButton, onClick: () => onNavigate(`#produtos/${p.id}/edit`),
-    }
-  }
-  if (minStock !== undefined && minStock > 0 && stock <= minStock) {
-    return {
-      id: `stock-low-${p.id}`, variant: "warning",
-      title: formatString(d.stockLowTitle, { product: p.name }),
-      text: formatString(d.stockLowText, { stock, minStock, unit: p.unit || UI_STRINGS.common.unitDefault }),
-      icon: AlertTriangle, textButton: d.adjustStockButton, onClick: () => onNavigate(`#produtos/${p.id}/edit`),
-    }
-  }
-  return null
+  return count === 1
+    ? d.singleProductCount
+    : formatString(d.multipleProductsCount, { count })
 }
 
-function checkProductStockNotifications(dbProducts: Product[] | undefined, onNavigate: (v: string) => void): DashboardNotification[] {
+function checkProductStockNotifications(
+  dbProducts: Product[] | undefined,
+  onNavigate: (v: string) => void
+): SystemAlertItem[] {
   if (!dbProducts || dbProducts.length === 0) return []
-  const list: DashboardNotification[] = []
+  const d = UI_STRINGS.dashboard
+  let depletedCount = 0
+  let lowStockCount = 0
+
   dbProducts.forEach((p) => {
-    const notif = checkSingleProductStock(p, onNavigate)
-    if (notif) list.push(notif)
+    if (p.active === false) return
+    const stock = p.stock ?? 0
+    if (stock <= 0) {
+      depletedCount += 1
+      return
+    }
+    if (p.min_stock !== undefined && p.min_stock > 0 && stock <= p.min_stock) {
+      lowStockCount += 1
+    }
   })
-  return list
+
+  const alerts: SystemAlertItem[] = []
+  if (depletedCount > 0) {
+    alerts.push({
+      id: "stock-depleted",
+      variant: "danger",
+      title: d.stockDepletedAlertTitle,
+      subtitle: formatProductAlertCount(depletedCount),
+      onClick: () => onNavigate("#estoque"),
+    })
+  }
+  if (lowStockCount > 0) {
+    alerts.push({
+      id: "stock-low",
+      variant: "warning",
+      title: d.stockLowAlertTitle,
+      subtitle: formatProductAlertCount(lowStockCount),
+      onClick: () => onNavigate("#estoque"),
+    })
+  }
+  return alerts
+}
+
+const DISMISSED_PENDENCIES_KEY = "navelo:dismissed_pendencies"
+const DISMISSED_PENDENCIES_EVENT = "navelo:dismissed-pendencies-changed"
+
+function subscribeDismissedPendencies(callback: () => void) {
+  if (typeof window === "undefined") return () => {}
+  window.addEventListener("storage", callback)
+  window.addEventListener(DISMISSED_PENDENCIES_EVENT, callback)
+  return () => {
+    window.removeEventListener("storage", callback)
+    window.removeEventListener(DISMISSED_PENDENCIES_EVENT, callback)
+  }
+}
+
+function getDismissedPendenciesSnapshot(): string {
+  if (typeof window === "undefined") return "[]"
+  return localStorage.getItem(DISMISSED_PENDENCIES_KEY) || "[]"
+}
+
+function parseDismissedPendencies(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((item): item is string => typeof item === "string")
+  } catch {
+    return []
+  }
+}
+
+function writeDismissedPendencies(ids: string[]) {
+  if (typeof window === "undefined") return
+  localStorage.setItem(DISMISSED_PENDENCIES_KEY, JSON.stringify(ids))
+  window.dispatchEvent(new Event(DISMISSED_PENDENCIES_EVENT))
+}
+
+function useDismissedPendencies(activePendencyIds: string[], isReady: boolean) {
+  const rawSnapshot = React.useSyncExternalStore(
+    subscribeDismissedPendencies,
+    getDismissedPendenciesSnapshot,
+    () => "[]"
+  )
+  const dismissedIds = React.useMemo(
+    () => parseDismissedPendencies(rawSnapshot),
+    [rawSnapshot]
+  )
+
+  React.useEffect(() => {
+    if (!isReady) return
+    const stillActive = dismissedIds.filter((id) => activePendencyIds.includes(id))
+    if (stillActive.length !== dismissedIds.length) {
+      writeDismissedPendencies(stillActive)
+    }
+  }, [dismissedIds, activePendencyIds, isReady])
+
+  const dismissPendency = React.useCallback(
+    (id: string) => {
+      if (dismissedIds.includes(id)) return
+      writeDismissedPendencies([...dismissedIds, id])
+    },
+    [dismissedIds]
+  )
+
+  return { dismissedIds, dismissPendency }
 }
 
 function DashboardKpiSection({
@@ -362,20 +443,32 @@ function DashboardKpiSection({
 }
 
 function DashboardNotificationSection({
-  showKpis, notifications,
+  showKpis,
+  pendencies,
+  alerts,
+  onDismissPendency,
 }: {
   showKpis: boolean
-  notifications: DashboardNotification[]
+  pendencies: DashboardNotification[]
+  alerts: SystemAlertItem[]
+  onDismissPendency: (id: string) => void
 }) {
-  if (!showKpis || notifications.length === 0) return null
+  if (!showKpis || (pendencies.length === 0 && alerts.length === 0)) return null
   return (
     <Stack gap={2.5} w="full">
-      {notifications.map((notif) => (
+      {pendencies.map((notif) => (
         <Warning
-          key={notif.id} variant={notif.variant} title={notif.title} text={notif.text}
-          icon={notif.icon} textButton={notif.textButton} onClick={notif.onClick}
+          key={notif.id}
+          variant={notif.variant}
+          title={notif.title}
+          text={notif.text}
+          icon={notif.icon}
+          textButton={notif.textButton}
+          onClick={notif.onClick}
+          onClose={() => onDismissPendency(notif.id)}
         />
       ))}
+      {alerts.length > 0 && <CollapsibleAlertsCard alerts={alerts} />}
     </Stack>
   )
 }
@@ -397,19 +490,41 @@ export const DashboardSection: React.FC<DashboardSectionProps> = ({ onNavigate }
   const { hasDigitalAccount } = useDashboardDigitalAccountState()
   const kpis = useDashboardKpiMetrics(tenantId)
 
-  const notifications: DashboardNotification[] = React.useMemo(() => {
-    return [
-      ...checkCompanyNotifications(dbCompany, onNavigate),
-      ...checkProductStockNotifications(dbProducts, onNavigate),
-    ]
-  }, [dbCompany, dbProducts, onNavigate])
+  const allPendencies: DashboardNotification[] = React.useMemo(
+    () => checkCompanyNotifications(dbCompany, onNavigate),
+    [dbCompany, onNavigate]
+  )
+  const activePendencyIds = React.useMemo(
+    () => allPendencies.map((item) => item.id),
+    [allPendencies]
+  )
+  const isPendenciesReady = Boolean(tenantId && dbCompany)
+  const { dismissedIds, dismissPendency } = useDismissedPendencies(
+    activePendencyIds,
+    isPendenciesReady
+  )
+
+  const visiblePendencies = React.useMemo(
+    () => allPendencies.filter((item) => !dismissedIds.includes(item.id)),
+    [allPendencies, dismissedIds]
+  )
+
+  const systemAlerts: SystemAlertItem[] = React.useMemo(
+    () => checkProductStockNotifications(dbProducts, onNavigate),
+    [dbProducts, onNavigate]
+  )
 
   return (
     <Box flex="1" minH="0" h="full" overflowY="auto" w="full">
       <Stack gap={12} w="full">
         <DashboardKpiSection showKpis={showKpis} hideValues={hideValues} hasDigitalAccount={hasDigitalAccount} onNavigate={onNavigate} kpis={kpis} />
         <BentoPDVModulesGrid onNavigate={onNavigate} userRole={userRole} />
-        <DashboardNotificationSection showKpis={showKpis} notifications={notifications} />
+        <DashboardNotificationSection
+          showKpis={showKpis}
+          pendencies={visiblePendencies}
+          alerts={systemAlerts}
+          onDismissPendency={dismissPendency}
+        />
       </Stack>
     </Box>
   )

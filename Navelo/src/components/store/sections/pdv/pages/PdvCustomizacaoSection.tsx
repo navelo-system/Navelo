@@ -11,32 +11,20 @@ import { Button } from "@/components/store/base/Button"
 import { DiscardChangesModal } from "@/components/store/advanced/DiscardChangesModal"
 import { Check, Info } from "lucide-react"
 import { UI_STRINGS } from "@/constants/strings"
+import {
+  getStoredPdvConfig,
+  saveStoredPdvConfig,
+  PdvEnabledPaymentMethods,
+  PDV_CUSTOMIZATION_CHANGED_EVENT,
+} from "@/lib/sync/pdvCustomizationSettings"
+
+export { PDV_CUSTOMIZATION_CHANGED_EVENT }
 
 interface PdvCustomizacaoSectionProps {
   setCustomBack?: (cb: (() => void) | null) => void
   setCustomTitle?: (title: string | null) => void
   setCustomActions?: (actions: React.ReactNode | null) => void
   onBack: () => void
-}
-
-const STORAGE_KEY_ONLY_STOCK = "pdv_show_only_with_stock"
-const STORAGE_KEY_STOCK_QTY = "pdv_show_stock_qty"
-const STORAGE_KEY_MAIN_PAGE = "pdv_main_page"
-export const PDV_CUSTOMIZATION_CHANGED_EVENT = "navelo:pdv_customization_changed"
-
-function getStoredPdvConfig() {
-  if (typeof window === "undefined") {
-    return {
-      onlyStock: false,
-      stockQty: false,
-      mainPage: "products" as "products" | "resume",
-    }
-  }
-  return {
-    onlyStock: localStorage.getItem(STORAGE_KEY_ONLY_STOCK) === "true",
-    stockQty: localStorage.getItem(STORAGE_KEY_STOCK_QTY) === "true",
-    mainPage: ((localStorage.getItem(STORAGE_KEY_MAIN_PAGE) as "products" | "resume") || "products"),
-  }
 }
 
 interface EstoqueCardProps {
@@ -58,7 +46,6 @@ function PdvEstoqueConfigCard({
       <Stack gap={5} w="full">
         <Font variant="body-bold" text={s.stockSectionTitle} />
 
-        {/* Toggle: apenas com estoque */}
         <Stack direction="row" align="center" gap={2.5}>
           <Switch
             checked={showOnlyWithStock}
@@ -69,7 +56,6 @@ function PdvEstoqueConfigCard({
           </Box>
         </Stack>
 
-        {/* Toggle: qtd de estoque */}
         <Stack direction="row" align="center" gap={2.5}>
           <Switch
             checked={showStockQty}
@@ -79,6 +65,67 @@ function PdvEstoqueConfigCard({
             <Font variant="body" text={s.showStockQty} />
           </Box>
         </Stack>
+      </Stack>
+    </Box>
+  )
+}
+
+function PdvPaymentMethodsConfigCard({
+  paymentMethods,
+  onToggleMethod,
+}: {
+  paymentMethods: PdvEnabledPaymentMethods
+  onToggleMethod: (key: keyof PdvEnabledPaymentMethods) => void
+}) {
+  const s = UI_STRINGS.pdv.pdvCustomization
+  const enabledCount = Object.values(paymentMethods).filter(Boolean).length
+
+  const methodOptions: Array<{ key: keyof PdvEnabledPaymentMethods; label: string }> = [
+    { key: "money", label: s.paymentMethodMoney },
+    { key: "pix", label: s.paymentMethodPix },
+    { key: "card", label: s.paymentMethodCard },
+    { key: "credit", label: s.paymentMethodCredit },
+    { key: "cashless", label: s.paymentMethodCashless },
+  ]
+
+  return (
+    <Box bg="bg-white" padding={5} radius="default" border borderColor="border-border" w="full">
+      <Stack gap={5} w="full">
+        <Stack gap={1}>
+          <Font variant="body-bold" text={s.paymentMethodsSectionTitle} />
+          <Font variant="description" color="muted" text={s.paymentMethodsSectionDesc} />
+        </Stack>
+
+        <Stack gap={2.5} w="full">
+          {methodOptions.map((opt) => {
+            const isChecked = paymentMethods[opt.key]
+            const isLastActive = isChecked && enabledCount <= 1
+            return (
+              <Stack key={opt.key} direction="row" align="center" gap={2.5}>
+                <Switch
+                  checked={isChecked}
+                  disabled={isLastActive}
+                  onChange={() => {
+                    if (!isLastActive) onToggleMethod(opt.key)
+                  }}
+                />
+                <Box
+                  cursor={isLastActive ? undefined : "pointer"}
+                  opacity={isLastActive ? "75" : "100"}
+                  onClick={() => {
+                    if (!isLastActive) onToggleMethod(opt.key)
+                  }}
+                >
+                  <Font variant="body" text={opt.label} />
+                </Box>
+              </Stack>
+            )
+          })}
+        </Stack>
+
+        {enabledCount <= 1 && (
+          <Warning variant="info" icon={Info} title={s.paymentMethodsMinWarning} />
+        )}
       </Stack>
     </Box>
   )
@@ -166,6 +213,16 @@ function usePdvCustomizacaoChrome({
   }, [setCustomBack, setCustomTitle, setCustomActions, sectionTitle])
 }
 
+function arePaymentMethodsEqual(a: PdvEnabledPaymentMethods, b: PdvEnabledPaymentMethods): boolean {
+  return (
+    a.money === b.money &&
+    a.pix === b.pix &&
+    a.card === b.card &&
+    a.credit === b.credit &&
+    a.cashless === b.cashless
+  )
+}
+
 export const PdvCustomizacaoSection: React.FC<PdvCustomizacaoSectionProps> = ({
   setCustomBack,
   setCustomTitle,
@@ -178,27 +235,40 @@ export const PdvCustomizacaoSection: React.FC<PdvCustomizacaoSectionProps> = ({
   const [showOnlyWithStock, setShowOnlyWithStock] = React.useState(() => initialValues.onlyStock)
   const [showStockQty, setShowStockQty] = React.useState(() => initialValues.stockQty)
   const [mainPage, setMainPage] = React.useState<"products" | "resume">(() => initialValues.mainPage)
+  const [paymentMethods, setPaymentMethods] = React.useState<PdvEnabledPaymentMethods>(
+    () => initialValues.paymentMethods
+  )
   const [isDiscardModalOpen, setIsDiscardModalOpen] = React.useState(false)
   const onBackRef = React.useRef(onBack)
-  React.useEffect(() => { onBackRef.current = onBack }, [onBack])
+  React.useEffect(() => {
+    onBackRef.current = onBack
+  }, [onBack])
 
   const isDirty =
     showOnlyWithStock !== savedValues.onlyStock ||
     showStockQty !== savedValues.stockQty ||
-    mainPage !== savedValues.mainPage
+    mainPage !== savedValues.mainPage ||
+    !arePaymentMethodsEqual(paymentMethods, savedValues.paymentMethods)
+
+  const handleToggleMethod = React.useCallback((key: keyof PdvEnabledPaymentMethods) => {
+    setPaymentMethods((prev) => {
+      const activeCount = Object.values(prev).filter(Boolean).length
+      if (prev[key] && activeCount <= 1) return prev
+      return { ...prev, [key]: !prev[key] }
+    })
+  }, [])
 
   const handleSave = React.useCallback(() => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem(STORAGE_KEY_ONLY_STOCK, String(showOnlyWithStock))
-      localStorage.setItem(STORAGE_KEY_STOCK_QTY, String(showStockQty))
-      localStorage.setItem(STORAGE_KEY_MAIN_PAGE, mainPage)
-      window.dispatchEvent(new CustomEvent(PDV_CUSTOMIZATION_CHANGED_EVENT, {
-        detail: { onlyStock: showOnlyWithStock, stockQty: showStockQty, mainPage },
-      }))
+    const nextConfig = {
+      onlyStock: showOnlyWithStock,
+      stockQty: showStockQty,
+      mainPage,
+      paymentMethods,
     }
-    setSavedValues({ onlyStock: showOnlyWithStock, stockQty: showStockQty, mainPage })
+    saveStoredPdvConfig(nextConfig)
+    setSavedValues(nextConfig)
     onBackRef.current()
-  }, [showOnlyWithStock, showStockQty, mainPage])
+  }, [showOnlyWithStock, showStockQty, mainPage, paymentMethods])
 
   const handleBack = React.useCallback(() => {
     if (isDirty) setIsDiscardModalOpen(true)
@@ -223,6 +293,10 @@ export const PdvCustomizacaoSection: React.FC<PdvCustomizacaoSectionProps> = ({
             setShowOnlyWithStock={setShowOnlyWithStock}
             showStockQty={showStockQty}
             setShowStockQty={setShowStockQty}
+          />
+          <PdvPaymentMethodsConfigCard
+            paymentMethods={paymentMethods}
+            onToggleMethod={handleToggleMethod}
           />
           <PdvMainPageConfigCard
             mainPage={mainPage}

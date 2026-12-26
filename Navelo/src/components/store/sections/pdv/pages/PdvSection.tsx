@@ -18,7 +18,7 @@ import { PdvCheckoutReceipt } from "@/components/store/advanced/PdvCheckoutRecei
 import { PdvCheckoutSidebar } from "@/components/store/advanced/PdvCheckoutSidebar"
 import { PdvModals } from "@/components/store/advanced/PdvModals"
 
-import { NegociacoesSection } from "@/components/store/sections/pdv/pages/NegociacoesSection"
+import { NegociacoesSection, PENDING_COPIED_CART_STORAGE_KEY } from "@/components/store/sections/pdv/pages/NegociacoesSection"
 import { ClientesSection } from "@/components/store/sections/pdv/pages/ClientesSection"
 import { DevolucaoSection } from "@/components/store/sections/pdv/pages/DevolucaoSection"
 import { TotaisEmCaixaSection } from "@/components/store/sections/pdv/pages/TotaisEmCaixaSection"
@@ -29,6 +29,8 @@ import { PdvCustomizacaoSection } from "@/components/store/sections/pdv/pages/Pd
 import { PdvObservacaoModal } from "@/components/store/sections/pdv/modals/PdvObservacaoModal"
 import { PdvSangriaModal } from "@/components/store/sections/pdv/modals/PdvSangriaModal"
 import { SaleSuccessModal } from "@/components/store/sections/pdv/modals/SaleSuccessModal"
+import { CartItemOptionsModal, CartItemUpdates } from "@/components/store/sections/pdv/modals/CartItemOptionsModal"
+import { CartItemComplementEntry } from "@/components/store/intermediary/CartItem"
 import { maskCurrency } from "@/lib/masks"
 
 import { DeliveryClientInfo, DeliveryCheckoutConfirmation, DeliveryType, PaymentMoment } from "@/components/store/advanced/DeliveryCheckoutConfirmation"
@@ -48,9 +50,19 @@ export interface CartItemType {
   name: string
   quantity: number
   unitPrice: number
+  unit?: string
   image?: string
   stock?: number
   category?: string
+  itemDiscount?: number
+  observation?: string
+  complements?: CartItemComplementEntry[]
+  complementosEnabled?: boolean
+  availableComplements?: CartItemComplementEntry[]
+}
+
+function normalizeSearchText(str: string): string {
+  return (str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
 }
 
 export interface DeliveryOrderPayload {
@@ -343,6 +355,37 @@ function usePdvCartManager(
     setCartItems((prev) => prev.filter((item) => item.id !== id))
   }
 
+  const handleUpdateItem = React.useCallback((id: string, updates: CartItemUpdates) => {
+    setCartItems((prev) =>
+      prev
+        .map((item) => (item.id === id ? { ...item, ...updates } : item))
+        .filter((item) => item.quantity > 0)
+    )
+  }, [])
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return
+    try {
+      const raw = sessionStorage.getItem(PENDING_COPIED_CART_STORAGE_KEY)
+      if (!raw) return
+      sessionStorage.removeItem(PENDING_COPIED_CART_STORAGE_KEY)
+      const parsed = JSON.parse(raw) as CartItemType[]
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const timer = window.setTimeout(() => {
+          setCartItems((prev) => {
+            const next = [...prev]
+            parsed.forEach((item) => duplicateSingleCartItem(next, item, catalogProducts))
+            return next
+          })
+        }, 0)
+        return () => window.clearTimeout(timer)
+      }
+    } catch {
+      // Ignore malformed storage
+    }
+    return undefined
+  }, [catalogProducts])
+
   const handleDuplicateToCart = React.useCallback(
     (items: CartItemType[]) => {
       setCartItems((prev) => {
@@ -356,7 +399,7 @@ function usePdvCartManager(
 
   return {
     cartItems, setCartItems, enrichedCartItems,
-    handleAddProduct, handleAddProductWithQuantity, handleIncrease, handleDecrease, handleRemove, handleDuplicateToCart,
+    handleAddProduct, handleAddProductWithQuantity, handleIncrease, handleDecrease, handleRemove, handleUpdateItem, handleDuplicateToCart,
   }
 }
 
@@ -538,7 +581,7 @@ function resolveComandaTitle(activeComandaId: string, dbTabs?: Tab[]): string {
   if (activeComandaId.startsWith("avulso-") || !Array.isArray(dbTabs)) return "Nao selecionado"
   const activeTab = dbTabs.find((t) => t.id === activeComandaId)
   if (!activeTab) return "Nao selecionado"
-  return activeTab.customer_name || activeTab.label || (activeTab.code ? `Comanda #${activeTab.code}` : "Nao selecionado")
+  return activeTab.customer_name || activeTab.label || (activeTab.code ? `Comanda ${activeTab.code}` : "Nao selecionado")
 }
 
 function resolveActiveClientOrTitle(
@@ -639,12 +682,13 @@ function usePdvHeaderSync(params: PdvHeaderSyncParams) {
   React.useEffect(() => {
     if (subView !== "none") return
 
-    if (step === "pagamento" && canApplyDiscount) {
+    if (step === "pagamento") {
       setCustomActions?.(
         <Button
           variant="ghost-primary"
-          label={UI_STRINGS.pdv.discountShortcutLabel}
-          onClick={() => setIsDiscountModalOpenRef.current?.(true)}
+          label={UI_STRINGS.pdv.optionsShortcutLabel}
+          mobileLabel={UI_STRINGS.pdv.optionsShortcutMobileLabel}
+          onClick={() => setIsSidebarOpen(true)}
         />
       )
     } else if (step === "negociacao") {
@@ -677,7 +721,7 @@ function PdvCatalogLayout({
   viewMode, setViewModeState,
   handleAddProduct, activeCategory,
   setActiveCategory, filteredProducts, categories, enrichedCartItems,
-  handleIncrease, handleDecrease, handleRemove, discount, total,
+  handleIncrease, handleDecrease, handleRemove, onItemClick, discount, total,
   onGoToPayment, activeComandaId, handleSaveComandaAndExit, deliveryContext,
   cartItems, subtotal, onOpenCart, onOpenScanner,
 }: {
@@ -687,7 +731,7 @@ function PdvCatalogLayout({
   filteredProducts: MockProduct[]; categories: string[]
   enrichedCartItems: CartItemType[]
   handleIncrease: (id: string) => void; handleDecrease: (id: string) => void
-  handleRemove: (id: string) => void; discount: number; total: number
+  handleRemove: (id: string) => void; onItemClick?: (id: string) => void; discount: number; total: number
   onGoToPayment: () => void; activeComandaId?: string | null
   handleSaveComandaAndExit: () => void; deliveryContext?: DeliveryContextData | null
   cartItems: CartItemType[]; subtotal: number
@@ -719,7 +763,7 @@ function PdvCatalogLayout({
         <Box display="hidden md:flex" w="w-[320px] xl:w-[350px]" shrink="0" direction="col" minH="0" h="full" overflow="hidden">
           <PdvCheckoutSidebar
             cartItems={enrichedCartItems} discount={discount} total={total} formatPrice={formatPrice}
-            onIncrease={handleIncrease} onDecrease={handleDecrease} onRemove={handleRemove}
+            onIncrease={handleIncrease} onDecrease={handleDecrease} onRemove={handleRemove} onItemClick={onItemClick}
             onGoToPayment={onGoToPayment}
             onSaveComanda={activeComandaId ? handleSaveComandaAndExit : undefined}
             onSaveDeliveryOrder={deliveryContext?.isEditing && deliveryContext?.onSaveEdits ? () => deliveryContext.onSaveEdits?.(cartItems, subtotal, discount, total) : undefined}
@@ -786,7 +830,7 @@ interface PdvModalsManagerProps {
   isCartDrawerOpen: boolean; setIsCartDrawerOpen: (v: boolean) => void
   enrichedCartItems: CartItemType[]; discount: number; total: number
   handleIncrease: (id: string) => void; handleDecrease: (id: string) => void
-  handleRemove: (id: string) => void; onGoToPayment: () => void
+  handleRemove: (id: string) => void; onItemClick?: (id: string) => void; onGoToPayment: () => void
   activeComandaId?: string | null; handleSaveComandaAndExit: () => void
   isChangeModalOpen: boolean; setIsChangeModalOpen: (v: boolean) => void
   amountDue: number; setPayments: React.Dispatch<React.SetStateAction<{ method: string; amount: number }[]>>
@@ -820,7 +864,7 @@ interface PdvModalsManagerProps {
 
 function PdvModalsManager({
   isCartDrawerOpen, setIsCartDrawerOpen, enrichedCartItems, discount, total,
-  handleIncrease, handleDecrease, handleRemove, onGoToPayment, activeComandaId,
+  handleIncrease, handleDecrease, handleRemove, onItemClick, onGoToPayment, activeComandaId,
   handleSaveComandaAndExit, isChangeModalOpen, setIsChangeModalOpen, amountDue,
   setPayments, isCardModalOpen, setIsCardModalOpen, handleLaunchPayment,
   isDiscountModalOpen, setIsDiscountModalOpen, setDiscount, isSidebarOpen,
@@ -842,7 +886,7 @@ function PdvModalsManager({
       <PdvCartDrawer
         isOpen={isCartDrawerOpen} onClose={() => setIsCartDrawerOpen(false)}
         cartItems={enrichedCartItems} discount={discount} total={total} formatPrice={formatPrice}
-        onIncrease={handleIncrease} onDecrease={handleDecrease} onRemove={handleRemove}
+        onIncrease={handleIncrease} onDecrease={handleDecrease} onRemove={handleRemove} onItemClick={onItemClick}
         onGoToPayment={onGoToPayment} onSaveComanda={activeComandaId ? handleSaveComandaAndExit : undefined}
       />
       <PdvModals
@@ -900,9 +944,17 @@ function usePdvCatalogState(
 
   const effectiveCategory = activeCategory !== "Todos" && !categories.includes(activeCategory) ? "Todos" : activeCategory
   const filteredProducts = React.useMemo(() => {
+    const normalizedQuery = normalizeSearchText(searchQuery)
     return catalogProducts.filter((prod: MockProduct) => {
-      const matchesFilter = effectiveCategory === "Todos" || prod.category.toLowerCase() === effectiveCategory.toLowerCase() || (prod.subgroup && prod.subgroup.toLowerCase() === effectiveCategory.toLowerCase())
-      return matchesFilter && prod.name.toLowerCase().includes(searchQuery.toLowerCase())
+      const matchesFilter =
+        effectiveCategory === "Todos" ||
+        normalizeSearchText(prod.category) === normalizeSearchText(effectiveCategory) ||
+        (prod.subgroup && normalizeSearchText(prod.subgroup) === normalizeSearchText(effectiveCategory))
+      if (!normalizedQuery) return matchesFilter
+      const matchesName = normalizeSearchText(prod.name).includes(normalizedQuery)
+      const matchesCat = normalizeSearchText(prod.category).includes(normalizedQuery)
+      const matchesBarcode = normalizeSearchText(prod.barcode || "").includes(normalizedQuery)
+      return matchesFilter && (matchesName || matchesCat || matchesBarcode)
     })
   }, [catalogProducts, effectiveCategory, searchQuery])
 
@@ -986,7 +1038,7 @@ function getDefaultDueDate(): string {
 function PdvStepContentRouter({
   step, setStep, deliveryContext, viewMode, setViewModeState,
   handleAddProduct, activeCategory, setActiveCategory,
-  filteredProducts, categories, enrichedCartItems, handleIncrease, handleDecrease, handleRemove,
+  filteredProducts, categories, enrichedCartItems, handleIncrease, handleDecrease, handleRemove, onItemClick,
   discount, total, onGoToPayment, activeComandaId, handleSaveComandaAndExit, cartItems,
   subtotal, selectedRider, selectedRate, setSubView, setSelectedRider, setSelectedRate,
   setPendingDeliveryData, payments, totalPaid, amountDue, setIsDiscountModalOpen,
@@ -1001,7 +1053,7 @@ function PdvStepContentRouter({
   handleAddProduct: (p: MockProduct) => void; activeCategory: string; setActiveCategory: (c: string) => void
   filteredProducts: MockProduct[]; categories: string[]
   enrichedCartItems: CartItemType[]; handleIncrease: (id: string) => void
-  handleDecrease: (id: string) => void; handleRemove: (id: string) => void
+  handleDecrease: (id: string) => void; handleRemove: (id: string) => void; onItemClick?: (id: string) => void
   discount: number; total: number; onGoToPayment: () => void
   activeComandaId?: string | null; handleSaveComandaAndExit: () => void
   cartItems: CartItemType[]; subtotal: number
@@ -1027,7 +1079,7 @@ function PdvStepContentRouter({
         handleAddProduct={handleAddProduct}
         activeCategory={activeCategory} setActiveCategory={setActiveCategory} filteredProducts={filteredProducts}
         categories={categories} enrichedCartItems={enrichedCartItems} handleIncrease={handleIncrease}
-        handleDecrease={handleDecrease} handleRemove={handleRemove} discount={discount} total={total}
+        handleDecrease={handleDecrease} handleRemove={handleRemove} onItemClick={onItemClick} discount={discount} total={total}
         onGoToPayment={onGoToPayment} activeComandaId={activeComandaId} handleSaveComandaAndExit={handleSaveComandaAndExit}
         deliveryContext={deliveryContext} cartItems={cartItems} subtotal={subtotal}
         onOpenCart={onOpenCart} onOpenScanner={onOpenScanner}
@@ -1057,7 +1109,7 @@ function PdvStepContentRouter({
       onOpenDiscountModal={() => setIsDiscountModalOpen(true)}
       onLaunchPayment={handleLaunchPayment} onRemovePayment={handleRemovePayment} onEditPayment={handleEditPayment}
       onOpenChangeModal={() => setIsChangeModalOpen(true)} onOpenCardModal={() => setIsCardModalOpen(true)}
-      onFinalizeSale={handleFinalizeSale} onRemoveItem={handleRemove} onIncreaseItem={handleIncrease} onDecreaseItem={handleDecrease}
+      onFinalizeSale={handleFinalizeSale} onRemoveItem={handleRemove} onIncreaseItem={handleIncrease} onDecreaseItem={handleDecrease} onItemClick={onItemClick}
       paymentAmountInput={paymentAmountInput} onChangePaymentAmountInput={setPaymentAmountInput} launchAmount={launchAmount}
     />
   )
@@ -1378,7 +1430,12 @@ function usePdvSidebarNavigate(nav: ReturnType<typeof usePdvNavigationState>) {
 }
 
 function usePdvAmounts(cartItems: CartItemType[], pm: ReturnType<typeof usePdvPaymentStateManager>) {
-  const subtotal = cartItems.reduce((acc: number, item: CartItemType) => acc + item.quantity * item.unitPrice, 0)
+  const subtotal = cartItems.reduce((acc: number, item: CartItemType) => {
+    const compSum = (item.complements || []).reduce((s, c) => s + (c.price || 0), 0)
+    const gross = item.quantity * (item.unitPrice + compSum)
+    const disc = Math.min(item.itemDiscount || 0, gross)
+    return acc + Math.max(0, gross - disc)
+  }, 0)
   const total = Math.max(0, subtotal - pm.discount)
   const totalPaid = pm.payments.reduce((acc: number, p: { amount: number }) => acc + p.amount, 0)
   const amountDue = Math.max(0, total - totalPaid)
@@ -1409,7 +1466,7 @@ function PdvMobileBottomBar({
           {deliveryContext?.isEditing && deliveryContext?.onSaveEdits ? (
             <Button variant="primary-lg" fullWidth label={UI_STRINGS.pdv.cart.saveChangesButton} disabled={cartItems.length === 0} onClick={() => deliveryContext.onSaveEdits?.(cartItems, subtotal, discount, total)} />
           ) : (
-            <Button variant="primary-lg" fullWidth label={UI_STRINGS.pdv.cart.payButton} disabled={cartItems.length === 0} onClick={handleGoToPayment} />
+            <Button variant="primary-lg" fullWidth label={UI_STRINGS.pdv.cart.payMobileButton} disabled={cartItems.length === 0} onClick={handleGoToPayment} />
           )}
           {activeComandaId && <Button variant="secondary-lg" fullWidth label={UI_STRINGS.pdv.cart.saveButton} onClick={handleSaveComandaAndExit} />}
         </Stack>
@@ -1474,7 +1531,7 @@ function usePdvSupervisorGuards({
 }
 
 function PdvModalsBundle({
-  pm, enrichedCartItems, total, handleIncrease, handleDecrease, handleRemove,
+  pm, enrichedCartItems, total, handleIncrease, handleDecrease, handleRemove, onItemClick,
   handleGoToPayment, activeComandaId, handleSaveComandaAndExit, handleDiscardOperationAndExit,
   amountDue, onBackToDashboard, launchAmount, subtotal, handleSidebarNavigate,
   activeClientOrTitle, cartItems, onBackToDashboardRef,
@@ -1486,7 +1543,7 @@ function PdvModalsBundle({
   pm: ReturnType<typeof usePdvPaymentStateManager>
   enrichedCartItems: CartItemType[]; total: number
   handleIncrease: (id: string) => void; handleDecrease: (id: string) => void
-  handleRemove: (id: string) => void; handleGoToPayment: () => void
+  handleRemove: (id: string) => void; onItemClick?: (id: string) => void; handleGoToPayment: () => void
   activeComandaId?: string | null; handleSaveComandaAndExit: () => void
   handleDiscardOperationAndExit: () => void
   amountDue: number; onBackToDashboard: () => void; launchAmount: number
@@ -1516,7 +1573,7 @@ function PdvModalsBundle({
       <PdvModalsManager
         isCartDrawerOpen={pm.isCartDrawerOpen} setIsCartDrawerOpen={pm.setIsCartDrawerOpen}
         enrichedCartItems={enrichedCartItems} discount={pm.discount} total={total}
-        handleIncrease={handleIncrease} handleDecrease={handleDecrease} handleRemove={guards.handleGuardedRemove}
+        handleIncrease={handleIncrease} handleDecrease={handleDecrease} handleRemove={guards.handleGuardedRemove} onItemClick={onItemClick}
         onGoToPayment={handleGoToPayment} activeComandaId={activeComandaId}
         handleSaveComandaAndExit={handleSaveComandaAndExit} isChangeModalOpen={pm.isChangeModalOpen}
         setIsChangeModalOpen={pm.setIsChangeModalOpen} amountDue={amountDue} setPayments={pm.setPayments}
@@ -1548,7 +1605,7 @@ function PdvModalsBundle({
 
 function PdvViewBody({
   nav, deliveryContext, viewMode, setViewModeState,
-  pm, prodData, enrichedCartItems, handleIncrease, handleDecrease, handleRemove,
+  pm, prodData, enrichedCartItems, handleIncrease, handleDecrease, handleRemove, handleUpdateItem,
   total, handleGoToPayment, activeComandaId, handleSaveComandaAndExit, handleDiscardOperationAndExit, cartItems,
   subtotal, handleAddProduct, activeCategory, setActiveCategory, filteredProducts,
   onBackToDashboard, activeClientOrTitle, handleSidebarNavigate, handleSaveSangriaMovement,
@@ -1562,7 +1619,7 @@ function PdvViewBody({
   prodData: ReturnType<typeof usePdvProductsData>
   enrichedCartItems: CartItemType[]
   handleIncrease: (id: string) => void; handleDecrease: (id: string) => void
-  handleRemove: (id: string) => void; total: number; handleGoToPayment: () => void
+  handleRemove: (id: string) => void; handleUpdateItem: (id: string, updates: CartItemUpdates) => void; total: number; handleGoToPayment: () => void
   activeComandaId?: string | null; handleSaveComandaAndExit: () => void
   handleDiscardOperationAndExit: () => void
   cartItems: CartItemType[]; subtotal: number; handleAddProduct: (p: MockProduct) => void
@@ -1580,6 +1637,12 @@ function PdvViewBody({
   tenantCtx?: ReturnType<typeof useTenant>
   restrictions?: ReturnType<typeof useTenantRestrictions>
 }) {
+  const [selectedItemId, setSelectedItemId] = React.useState<string | null>(null)
+  const selectedItem = React.useMemo(
+    () => (selectedItemId ? enrichedCartItems.find((i) => i.id === selectedItemId) || null : null),
+    [selectedItemId, enrichedCartItems]
+  )
+
   const handleBarcodeScanned = (code: string) => {
     const prod = prodData.availableProducts.find((p) => p.barcode === code || p.id === code)
     if (prod) handleAddProduct(prod)
@@ -1593,7 +1656,7 @@ function PdvViewBody({
           viewMode={viewMode} setViewModeState={setViewModeState}
           handleAddProduct={handleAddProduct} activeCategory={activeCategory} setActiveCategory={setActiveCategory}
           filteredProducts={filteredProducts} categories={prodData.categories} enrichedCartItems={enrichedCartItems} handleIncrease={handleIncrease}
-          handleDecrease={handleDecrease} handleRemove={handleRemove} discount={pm.discount} total={total} onGoToPayment={handleGoToPayment}
+          handleDecrease={handleDecrease} handleRemove={handleRemove} onItemClick={setSelectedItemId} discount={pm.discount} total={total} onGoToPayment={handleGoToPayment}
           activeComandaId={activeComandaId} handleSaveComandaAndExit={handleSaveComandaAndExit} cartItems={cartItems} subtotal={subtotal}
           selectedRider={nav.selectedRider} selectedRate={nav.selectedRate} setSubView={nav.setSubView} setSelectedRider={nav.setSelectedRider}
           setSelectedRate={nav.setSelectedRate} setPendingDeliveryData={pm.setPendingDeliveryData} payments={pm.payments} totalPaid={totalPaid}
@@ -1614,7 +1677,7 @@ function PdvViewBody({
 
       <PdvModalsBundle
         pm={pm} enrichedCartItems={enrichedCartItems} total={total} handleIncrease={handleIncrease}
-        handleDecrease={handleDecrease} handleRemove={handleRemove} handleGoToPayment={handleGoToPayment}
+        handleDecrease={handleDecrease} handleRemove={handleRemove} onItemClick={setSelectedItemId} handleGoToPayment={handleGoToPayment}
         activeComandaId={activeComandaId} handleSaveComandaAndExit={handleSaveComandaAndExit}
         handleDiscardOperationAndExit={handleDiscardOperationAndExit}
         amountDue={amountDue}
@@ -1628,6 +1691,15 @@ function PdvViewBody({
         tenantCtx={tenantCtx}
         restrictions={restrictions}
         onBarcodeScanned={handleBarcodeScanned}
+      />
+
+      <CartItemOptionsModal
+        isOpen={Boolean(selectedItem)}
+        item={selectedItem}
+        formatPrice={formatPrice}
+        onClose={() => setSelectedItemId(null)}
+        onUpdateItem={handleUpdateItem}
+        onRemoveItem={handleRemove}
       />
     </Stack>
   )
@@ -1672,7 +1744,18 @@ export const PdvSection: React.FC<PdvSectionProps> = ({
   const nav = usePdvNavigationState()
   const pm = usePdvPaymentStateManager(deliveryContext)
   const { activeCategory, setActiveCategory, searchQuery, setSearchQuery, viewMode, setViewModeState, filteredProducts } = usePdvCatalogState(prodData.availableProducts, prodData.categories)
-  const { cartItems, setCartItems, enrichedCartItems, handleAddProduct, handleAddProductWithQuantity, handleIncrease, handleDecrease, handleRemove, handleDuplicateToCart } = usePdvCartManager(prodData.catalogProducts, deliveryContext?.initialItems)
+  const { cartItems, setCartItems, enrichedCartItems, handleAddProduct, handleAddProductWithQuantity, handleIncrease, handleDecrease, handleRemove, handleUpdateItem, handleDuplicateToCart } = usePdvCartManager(prodData.catalogProducts, deliveryContext?.initialItems)
+
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F12") {
+        e.preventDefault()
+        pm.setIsSidebarOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [pm])
 
   usePdvComandaTabSync({
     activeComandaId,
@@ -1738,7 +1821,7 @@ export const PdvSection: React.FC<PdvSectionProps> = ({
       nav={nav} deliveryContext={deliveryContext}
       viewMode={viewMode} setViewModeState={setViewModeState} pm={pm} prodData={prodData}
       enrichedCartItems={enrichedCartItems} handleIncrease={handleIncrease} handleDecrease={handleDecrease}
-      handleRemove={handleRemove} total={total} handleGoToPayment={handleGoToPayment} activeComandaId={activeComandaId}
+      handleRemove={handleRemove} handleUpdateItem={handleUpdateItem} total={total} handleGoToPayment={handleGoToPayment} activeComandaId={activeComandaId}
       handleSaveComandaAndExit={handleSaveComandaAndExit} handleDiscardOperationAndExit={handleDiscardOperationAndExit} cartItems={cartItems} subtotal={subtotal}
       handleAddProduct={handleProductSelect} activeCategory={activeCategory} setActiveCategory={setActiveCategory}
       filteredProducts={filteredProducts} onBackToDashboard={onBackToDashboard} activeClientOrTitle={activeClientOrTitle}

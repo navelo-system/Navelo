@@ -6,7 +6,8 @@ import { Stack } from "@/components/store/base/Stack"
 import { Font } from "@/components/store/base/Font"
 import { Input } from "@/components/store/base/Input"
 import { Button } from "@/components/store/base/Button"
-import { MinusCircle } from "lucide-react"
+import { PrintStatusModal } from "@/components/store/sections/pdv/modals/PrintStatusModal"
+import { MinusCircle, ScanBarcode } from "lucide-react"
 import { UI_STRINGS } from "@/constants/strings"
 
 function formatPrice(value: number) {
@@ -125,7 +126,9 @@ function BatchComandaSearchForm({
           onFocus={() => setIsDismissed(false)}
           autoFocus
         />
-        <Font variant="auxiliary" color="muted" text={t.identifierInputHint} />
+        <Box display="hidden md:block">
+          <Font variant="auxiliary" color="muted" text={t.identifierInputHint} />
+        </Box>
       </Stack>
       {isOpen && (
         <BatchComandaDropdownList
@@ -190,6 +193,7 @@ export const FinalizarAtendimentosSection: React.FC<FinalizarAtendimentosSection
   setCustomActions,
 }) => {
   const [selectedIds, setSelectedIds] = React.useState<string[]>([])
+  const [isReaderNoticeOpen, setIsReaderNoticeOpen] = React.useState(false)
   const { searchQuery, setSearchQuery, unselectedComandas, suggestions } = useBatchComandasSearch(comandas, selectedIds)
   const t = UI_STRINGS.tables
 
@@ -199,9 +203,16 @@ export const FinalizarAtendimentosSection: React.FC<FinalizarAtendimentosSection
   React.useEffect(() => {
     setCustomTitle?.(t.batchFinishTitle)
     setCustomBack?.(() => onBackRef.current)
-    setCustomActions?.(null)
-    return () => { setCustomTitle?.(null); setCustomBack?.(null) }
-  }, [setCustomTitle, setCustomBack, setCustomActions, t.batchFinishTitle])
+    setCustomActions?.(
+      <Button
+        variant="outline-pill-icon"
+        icon={ScanBarcode}
+        title={t.cardReaderButtonLabel}
+        onClick={() => setIsReaderNoticeOpen(true)}
+      />
+    )
+    return () => { setCustomTitle?.(null); setCustomBack?.(null); setCustomActions?.(null) }
+  }, [setCustomTitle, setCustomBack, setCustomActions, t.batchFinishTitle, t.cardReaderButtonLabel])
 
   const selectedComandas = React.useMemo(() => {
     return selectedIds.map((id) => comandas.find((c) => c.id === id)).filter((c): c is ComandaSummary => Boolean(c))
@@ -258,10 +269,16 @@ export const FinalizarAtendimentosSection: React.FC<FinalizarAtendimentosSection
           variant="primary"
           fullWidth
           label={t.batchFinishButton}
+          mobileLabel={t.batchFinishMobileButton}
           disabled={selectedIds.length === 0}
           onClick={handleFinalize}
         />
       </Box>
+      <PrintStatusModal
+        isOpen={isReaderNoticeOpen}
+        onClose={() => setIsReaderNoticeOpen(false)}
+        message={t.cardReaderUnavailableMessage}
+      />
     </Box>
   )
 }

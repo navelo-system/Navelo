@@ -2,7 +2,7 @@ import * as React from "react"
 import { Box } from "@/components/store/base/Box"
 import { Stack } from "@/components/store/base/Stack"
 import { Font } from "@/components/store/base/Font"
-import { CartItem } from "@/components/store/intermediary/CartItem"
+import { CartItem, CartItemComplementEntry } from "@/components/store/intermediary/CartItem"
 import { EmptyState } from "@/components/store/intermediary/EmptyState"
 import { ShoppingCart } from "lucide-react"
 import { UI_STRINGS } from "@/constants/strings"
@@ -15,6 +15,11 @@ export interface CartListItemType {
   unit?: string
   image?: string
   stock?: number
+  itemDiscount?: number
+  observation?: string
+  complements?: CartItemComplementEntry[]
+  complementosEnabled?: boolean
+  availableComplements?: CartItemComplementEntry[]
 }
 
 export interface CartListProps {
@@ -22,6 +27,7 @@ export interface CartListProps {
   onIncrease: (id: string) => void
   onDecrease: (id: string) => void
   onRemove: (id: string) => void
+  onItemClick?: (id: string) => void
   hideHeader?: boolean
   flushContent?: boolean
 }
@@ -31,6 +37,7 @@ export const CartList: React.FC<CartListProps> = ({
   onIncrease,
   onDecrease,
   onRemove,
+  onItemClick,
   hideHeader = false,
   flushContent = false,
 }) => {
@@ -64,12 +71,12 @@ export const CartList: React.FC<CartListProps> = ({
                 onIncrease={onIncrease}
                 onDecrease={onDecrease}
                 onRemove={onRemove}
+                onItemClick={onItemClick}
               />
             ))
           )}
         </Stack>
       </Box>
-
     </Box>
   )
 }

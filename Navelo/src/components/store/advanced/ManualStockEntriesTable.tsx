@@ -15,7 +15,7 @@ import { Numpad } from "@/components/store/intermediary/Numpad"
 import { Modal } from "@/components/store/base/Modal"
 import { DiscardChangesModal } from "@/components/store/advanced/DiscardChangesModal"
 import { FornecedoresSection, GruposSubgruposSection, UnidadesSection } from "@/components/store/sections/pdv/settings"
-import { Plus, Minus, Trash2, Package, X, Filter, ChevronRight, Disc, Circle } from "lucide-react"
+import { Plus, Trash2, Package, X, Filter, ChevronRight, Disc, Circle } from "lucide-react"
 import { UI_STRINGS } from "@/constants/strings"
 import { useTenant } from "@/lib/context/TenantContext"
 import { useProducts, useManualStockEntries, dal, Product, Supplier, ManualStockEntryEntity, ManualStockEntryItem } from "@/lib/dal"
@@ -152,19 +152,6 @@ function ManualEntryHistoryView({
   return (
     <Stack direction="col" mobileDirection="row" gap={5} w="full" h="full" align="stretch" flex="1" minH="0">
       <ManualEntryHistoryList entries={entries} onOpenNovo={onOpenNovo} onSelectEntry={onSelectEntry} />
-      <Box display="hidden md:flex" direction="col" h="full" minH="0" shrink="0">
-        <FilterPanel
-          selectedPeriod={selectedPeriod}
-          onPeriodChange={onPeriodChange}
-          startDate={startDate}
-          onStartDateChange={setStartDate}
-          endDate={endDate}
-          onEndDateChange={setEndDate}
-          onFilter={onFilter}
-        >
-          {renderSupplierFilter()}
-        </FilterPanel>
-      </Box>
       <Modal isOpen={isFilterDrawerOpen} onClose={onCloseFilterDrawer} title={common.filter} variant="sidebar">
         <FilterPanel
           hideTitle
@@ -1065,9 +1052,7 @@ function renderHeaderActions(params: {
   const { mode, onOpenFilter } = params
   if (mode === "history") {
     return (
-      <Box display="block md:hidden">
-        <Button variant="primary-pill-icon" icon={Filter} onClick={onOpenFilter} />
-      </Box>
+      <Button variant="primary-pill-icon" icon={Filter} onClick={onOpenFilter} />
     )
   }
   return null

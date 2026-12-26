@@ -7,11 +7,12 @@ import { maskCPF, maskCNPJ, maskPhone, maskDate, maskCEP, maskCpfCnpj, maskCurre
 import { DatePickerModal } from "./DatePickerModal"
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  variant?: "default" | "cpf" | "cnpj" | "cpf-cnpj" | "phone" | "date" | "cep" | "email" | "image-upload" | "outlined-label" | "outlined-label-centered" | "outlined-counter" | "bordered" | "textarea" | "currency" | "percent"
+  variant?: "default" | "cpf" | "cnpj" | "cpf-cnpj" | "phone" | "date" | "datetime" | "cep" | "email" | "image-upload" | "outlined-label" | "outlined-label-centered" | "outlined-counter" | "bordered" | "textarea" | "currency" | "percent"
   shape?: "rectangle" | "circle"
   mask?: "cpf" | "cnpj" | "cpf-cnpj" | "phone" | "date" | "cep" | "currency" | "percent"
   hasError?: boolean
   label?: string
+  mobileLabel?: string
   description?: string
   error?: string
   icon?: LucideIcon
@@ -20,23 +21,58 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   onIncrement?: () => void
   onDecrement?: () => void
   rows?: number
+  includeTime?: boolean
+  defaultTime?: string
+}
+
+function maskDateTime(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 12)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
+  if (digits.length <= 8) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+  if (digits.length <= 10) return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)} ${digits.slice(8)}`
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4, 8)} ${digits.slice(8, 10)}:${digits.slice(10, 12)}`
+}
+
+function renderResponsiveFontLabel(label?: string, mobileLabel?: string) {
+  if (!label && !mobileLabel) return null
+  if (mobileLabel && label) {
+    return (
+      <>
+        <span className="md:hidden">
+          <Font variant="sub-tiny-bold" text={mobileLabel} />
+        </span>
+        <span className="hidden md:inline">
+          <Font variant="sub-tiny-bold" text={label} />
+        </span>
+      </>
+    )
+  }
+  return <Font variant="sub-tiny-bold" text={(label ?? mobileLabel) || ""} />
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, variant = "default", shape = "rectangle", mask, hasError, label, description, error, icon: IconComponent, iconRight: IconRightComponent, onIconRightClick, onIncrement, onDecrement, rows, onChange, onClick, ...props }, ref) => {
+  ({ className, type, variant = "default", shape = "rectangle", mask, hasError, label, mobileLabel, description, error, icon: IconComponent, iconRight: IconRightComponent, onIconRightClick, onIncrement, onDecrement, rows, includeTime, defaultTime, onChange, onClick, ...props }, ref) => {
     
     const [showPassword, setShowPassword] = React.useState(false)
     const [isDatePickerOpen, setIsDatePickerOpen] = React.useState(false)
     const internalRef = React.useRef<HTMLInputElement | null>(null)
     const isPassword = type === "password"
+    const isDateVariant = variant === "date" || variant === "datetime"
+    const currentVal = String(props.value ?? props.defaultValue ?? "")
+    const effectiveIncludeTime = Boolean(
+      variant === "datetime" ||
+      includeTime ||
+      (isDateVariant && /\d{1,2}:\d{2}/.test(currentVal))
+    )
 
-    const activeMask = mask || (variant === "currency" || variant === "percent" || variant === "cpf" || variant === "cnpj" || variant === "cpf-cnpj" || variant === "phone" || variant === "date" || variant === "cep" ? variant : undefined)
+    const activeMask = mask || (variant === "currency" || variant === "percent" || variant === "cpf" || variant === "cnpj" || variant === "cpf-cnpj" || variant === "phone" || isDateVariant || variant === "cep" ? (isDateVariant ? "date" : variant) : undefined)
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       if (activeMask === "cpf") e.target.value = maskCPF(e.target.value)
       else if (activeMask === "cnpj") e.target.value = maskCNPJ(e.target.value)
       else if (activeMask === "cpf-cnpj") e.target.value = maskCpfCnpj(e.target.value)
       else if (activeMask === "phone") e.target.value = maskPhone(e.target.value)
-      else if (activeMask === "date") e.target.value = maskDate(e.target.value)
+      else if (activeMask === "date") e.target.value = effectiveIncludeTime ? maskDateTime(e.target.value) : maskDate(e.target.value)
       else if (activeMask === "cep") e.target.value = maskCEP(e.target.value)
       else if (activeMask === "currency") e.target.value = maskCurrency(e.target.value)
       else if (activeMask === "percent") e.target.value = maskPercent(e.target.value)
@@ -46,9 +82,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 
     const inputType = isPassword 
       ? (showPassword ? "text" : "password") 
-      : (variant === "date" ? "text" : variant === "email" ? "email" : type)
+      : (isDateVariant ? "text" : variant === "email" ? "email" : type)
     const placeholder = 
-      variant === "date" && !props.placeholder ? "DD/MM/AAAA"
+      isDateVariant && !props.placeholder ? (effectiveIncludeTime ? "DD/MM/AAAA HH:mm" : "DD/MM/AAAA")
       : (activeMask === "currency") && !props.placeholder ? "R$ 0,00"
       : (activeMask === "percent") && !props.placeholder ? "% 0,00"
       : props.placeholder
@@ -62,21 +98,21 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             (hasError || error) && "border-brand-danger focus:border-brand-danger",
             className
           )}
-          onChange={onChange as any}
-          onClick={onClick as any}
-          {...(props as any)}
+          onChange={onChange as unknown as React.ChangeEventHandler<HTMLTextAreaElement>}
+          onClick={onClick as unknown as React.MouseEventHandler<HTMLTextAreaElement>}
+          {...(props as unknown as React.TextareaHTMLAttributes<HTMLTextAreaElement>)}
         />
       )
 
-      if (!label && !description && !error) {
+      if (!label && !mobileLabel && !description && !error) {
         return textareaElement
       }
 
       return (
         <Stack gap={1} className="w-full">
-          {(label || description) && (
+          {(label || mobileLabel || description) && (
             <Stack gap={1}>
-              {label && <Font variant="sub-tiny-bold" text={label} />}
+              {renderResponsiveFontLabel(label, mobileLabel)}
               {description && <Font variant="description" text={description} />}
             </Stack>
           )}
@@ -112,15 +148,15 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         </label>
       )
 
-      if (!label && !description && !error) {
+      if (!label && !mobileLabel && !description && !error) {
         return dropzoneElement
       }
 
       return (
         <Stack gap={2.5} className="w-full">
-          {(label || description) && (
+          {(label || mobileLabel || description) && (
             <Stack gap={1}>
-              {label && <Font variant="sub-tiny-bold" text={label} />}
+              {renderResponsiveFontLabel(label, mobileLabel)}
               {description && <Font variant="description" text={description} />}
             </Stack>
           )}
@@ -130,8 +166,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       )
     }
 
-    const EffectiveIconRight = variant === "date" ? (IconRightComponent || Calendar) : IconRightComponent
-    const currentVal = String(props.value ?? props.defaultValue ?? "")
+    const EffectiveIconRight = isDateVariant ? (IconRightComponent || Calendar) : IconRightComponent
 
     const handleSelectDateFromModal = (formattedDate: string) => {
       const targetInput = internalRef.current
@@ -154,9 +189,16 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             className
           )}
         >
-          {label && (
+          {(label || mobileLabel) && (
             <span className="absolute -top-2.5 left-2.5 px-1 bg-white text-xs font-normal text-text-muted z-10 leading-none pointer-events-none select-none">
-              {label}
+              {mobileLabel && label ? (
+                <>
+                  <span className="md:hidden">{mobileLabel}</span>
+                  <span className="hidden md:inline">{label}</span>
+                </>
+              ) : (
+                label ?? mobileLabel
+              )}
             </span>
           )}
           <button
@@ -192,12 +234,19 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         isOutlined && "rounded-[5px] border-2 border-border bg-white px-3 py-2.5 mt-2 transition-colors focus-within:border-brand-primary",
         isBordered && "rounded-[5px] border-2 border-border bg-surface px-5 py-2 min-h-[40px] transition-colors focus-within:border-brand-primary"
       )}>
-        {isOutlined && label && (
+        {isOutlined && (label || mobileLabel) && (
           <span className={cn(
             "absolute -top-2.5 px-1 bg-white text-xs font-normal text-text-muted z-10 leading-none pointer-events-none whitespace-nowrap select-none",
             isCentered ? "left-1/2 -translate-x-1/2" : "left-2.5"
           )}>
-            {label}
+            {mobileLabel && label ? (
+              <>
+                <span className="md:hidden">{mobileLabel}</span>
+                <span className="hidden md:inline">{label}</span>
+              </>
+            ) : (
+              label ?? mobileLabel
+            )}
           </span>
         )}
         {IconComponent && (
@@ -210,7 +259,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           placeholder={placeholder}
           onChange={handleChange}
           onClick={(e) => {
-            if (variant === "date") {
+            if (isDateVariant) {
               setIsDatePickerOpen(true)
             }
             onClick?.(e)
@@ -243,16 +292,16 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               e.stopPropagation()
               if (isPassword) {
                 setShowPassword(prev => !prev)
-              } else if (variant === "date") {
-                setIsDatePickerOpen(true)
               } else if (onIconRightClick) {
                 onIconRightClick(e)
+              } else if (isDateVariant) {
+                setIsDatePickerOpen(true)
               }
             }}
             className={cn(
               "absolute flex items-center justify-center text-text-muted hover:text-foreground focus:outline-none",
               (isOutlined || isBordered) ? "right-3" : "right-1",
-              (isPassword || variant === "date" || Boolean(onIconRightClick)) ? "cursor-pointer" : "pointer-events-none"
+              (isPassword || isDateVariant || Boolean(onIconRightClick)) ? "cursor-pointer" : "pointer-events-none"
             )}
           >
             {isPassword ? (
@@ -263,26 +312,28 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </button>
         )}
 
-        {variant === "date" && (
+        {isDateVariant && (
           <DatePickerModal
             isOpen={isDatePickerOpen}
             onClose={() => setIsDatePickerOpen(false)}
             initialDateString={currentVal}
             onSelectDate={handleSelectDateFromModal}
+            includeTime={effectiveIncludeTime}
+            defaultTime={defaultTime}
           />
         )}
       </div>
     )
 
-    if (isBordered || isOutlined || (!label && !description && !error)) {
+    if (isBordered || isOutlined || (!label && !mobileLabel && !description && !error)) {
       return inputElement
     }
 
     return (
       <Stack gap={2.5} className="w-full">
-        {(label || description) && (
+        {(label || mobileLabel || description) && (
           <Stack gap={1}>
-            {label && <Font variant="sub-tiny-bold" text={label} />}
+            {renderResponsiveFontLabel(label, mobileLabel)}
             {description && <Font variant="description" text={description} />}
           </Stack>
         )}

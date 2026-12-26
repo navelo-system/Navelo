@@ -72,6 +72,8 @@ export interface Product {
   multissabor_limit?: number;
   multissabor_pricing_mode?: "proporcional" | "maior";
   complementos_enabled?: boolean;
+  complements?: Array<{ name: string; price: number }>;
+  available_complements?: Array<{ name: string; price: number }>;
   plataformas_enabled?: boolean;
   plataformas_price_different?: number;
   producao_propria?: boolean;
@@ -103,6 +105,12 @@ export interface Sale {
   items?: (SaleItem | Record<string, unknown>)[];
   cash_register_id?: string;
   operator_id?: string;
+  user_name?: string;
+  device?: string;
+  table_number?: string;
+  nfce_number?: string;
+  nfe_number?: string;
+  fiscal_note_id?: string;
   created_at?: string;
   pdf_url?: string;
 }
@@ -115,6 +123,9 @@ export interface SaleItem {
   quantity: number;
   unit_price: number;
   total_price: number;
+  item_discount?: number;
+  observation?: string;
+  complements?: Array<{ name: string; price: number }>;
 }
 
 export interface CustomerAddress {
@@ -192,9 +203,12 @@ export interface TabEntity {
   code: string;
   label?: string;
   customer_name?: string;
+  customer_count?: number;
   time?: string;
   total: number;
   status: 'OPEN' | 'CLOSED';
+  is_bill_closed?: boolean;
+  last_order_at?: string;
   created_at: string;
   updated_at?: string;
   items?: Array<Record<string, unknown>>;

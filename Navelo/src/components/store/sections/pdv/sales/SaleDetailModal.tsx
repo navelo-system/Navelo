@@ -4,12 +4,11 @@ import * as React from "react"
 import { Box } from "@/components/store/base/Box"
 import { Stack } from "@/components/store/base/Stack"
 import { Font } from "@/components/store/base/Font"
-import { Icon } from "@/components/store/base/Icon"
 import { Avatar } from "@/components/store/base/Avatar"
 import { Button } from "@/components/store/base/Button"
 import { Modal } from "@/components/store/base/Modal"
 import { EmptyState } from "@/components/store/intermediary/EmptyState"
-import { FileText, Share2, Trash2, ChevronDown, ChevronUp, Package } from "lucide-react"
+import { Share2, Trash2, Package } from "lucide-react"
 import { Sale, Product, dal } from "@/lib/dal"
 import { SaleShareModal } from "@/components/store/sections/pdv/modals/SaleShareModal"
 import { SaleLinkModal } from "@/components/store/sections/pdv/modals/SaleLinkModal"
@@ -36,13 +35,25 @@ export interface RawSaleItem {
   total_price?: number
   totalPrice?: number
   total?: number
+  item_discount?: number
+  itemDiscount?: number
+  observation?: string
+  complements?: Array<{ name: string; price: number }>
   image?: string
   image_url?: string
   imageUrl?: string
   unit?: string
   unidade?: string
   category?: string
-  product?: { id?: string; name?: string; product_name?: string; price?: number; unit_price?: number; image_url?: string; unit?: string }
+  product?: {
+    id?: string
+    name?: string
+    product_name?: string
+    price?: number
+    unit_price?: number
+    image_url?: string
+    unit?: string
+  }
 }
 
 export function parseSaleItems(items: unknown): RawSaleItem[] {
@@ -74,42 +85,56 @@ function formatPrice(val?: number) {
   return `R$ ${val.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+function pickFirstString(...candidates: Array<string | undefined>): string | undefined {
+  for (const c of candidates) {
+    if (c) return c
+  }
+  return undefined
+}
+
+function pickFirstNumber(...candidates: Array<number | undefined>): number | undefined {
+  for (const c of candidates) {
+    if (c !== undefined) return c
+  }
+  return undefined
+}
+
 export function resolveSaleItemDisplay(item: RawSaleItem, productMap: Map<string, Product>) {
-  const itemProductId = item.product_id || item.productId || item.id || ""
+  const itemProductId = pickFirstString(item.product_id, item.productId, item.id) || ""
   const matchedProduct = productMap.get(itemProductId)
   const name =
-    item.name ||
-    item.product_name ||
-    item.productName ||
-    item.title ||
-    item.description ||
-    item.product?.name ||
-    item.product?.product_name ||
-    matchedProduct?.name ||
-    "Produto"
+    pickFirstString(
+      item.name,
+      item.product_name,
+      item.productName,
+      item.title,
+      item.description,
+      item.product?.name,
+      item.product?.product_name,
+      matchedProduct?.name
+    ) || "Produto"
   const unitPrice =
-    item.unitPrice ??
-    item.unit_price ??
-    item.price ??
-    item.unit_val ??
-    item.product?.unit_price ??
-    item.product?.price ??
-    matchedProduct?.price ??
-    0
-  const qty =
-    item.quantity ??
-    item.qty ??
-    item.amount ??
-    item.count ??
-    1
-  const totalPrice = item.totalPrice ?? item.total_price ?? item.total ?? (unitPrice * qty)
-  const image =
-    item.image ||
-    item.image_url ||
-    item.imageUrl ||
-    item.product?.image_url ||
+    pickFirstNumber(
+      item.unitPrice,
+      item.unit_price,
+      item.price,
+      item.unit_val,
+      item.product?.unit_price,
+      item.product?.price,
+      matchedProduct?.price
+    ) ?? 0
+  const qty = pickFirstNumber(item.quantity, item.qty, item.amount, item.count) ?? 1
+  const totalPrice = pickFirstNumber(item.totalPrice, item.total_price, item.total) ?? unitPrice * qty
+  const image = pickFirstString(
+    item.image,
+    item.image_url,
+    item.imageUrl,
+    item.product?.image_url,
     matchedProduct?.image_url
-  const unit = item.unit || item.unidade || item.product?.unit || matchedProduct?.unit || UI_STRINGS.common.unitDefault
+  )
+  const unit =
+    pickFirstString(item.unit, item.unidade, item.product?.unit, matchedProduct?.unit) ||
+    UI_STRINGS.common.unitDefault
   return { name, unitPrice, qty, totalPrice, image, unit }
 }
 
@@ -117,17 +142,22 @@ export function SaleDetailItemRow({ item, productMap }: { item: RawSaleItem; pro
   const disp = resolveSaleItemDisplay(item, productMap)
 
   return (
-    <Box padding={2.5} bg="bg-brand-primary/10" hoverBg="secondary/10" radius="none" w="full" cursor="pointer">
-      <Stack direction="row" align="center" justify="between" w="full">
+    <Box padding={2.5} bg="bg-brand-primary/10" hoverBg="primary/20" radius="default" w="full">
+      <Stack direction="row" align="center" justify="between" w="full" gap={2.5}>
         <Stack direction="row" align="center" gap={2.5} flex="1" minW="0">
           <Avatar image={disp.image} icon={Package} fallback={disp.name.substring(0, 2)} />
           <Stack gap={1} align="start" flex="1" minW="0">
-            <Font variant="body" text={disp.name} />
-            <Font variant="auxiliary" color="muted" truncate text={`${disp.qty} ${disp.unit} x ${formatPrice(disp.unitPrice)}`} />
+            <Font variant="body" text={disp.name} truncate />
+            <Font
+              variant="auxiliary"
+              color="muted"
+              truncate
+              text={`${disp.qty} ${disp.unit} x ${formatPrice(disp.unitPrice)}`}
+            />
           </Stack>
         </Stack>
         <Box shrink="0">
-          <Font variant="body" text={formatPrice(disp.totalPrice)} />
+          <Font variant="body-bold" text={formatPrice(disp.totalPrice)} />
         </Box>
       </Stack>
     </Box>
@@ -138,7 +168,7 @@ export function SaleDetailCustomerBox({ customerName }: { customerName?: string 
   const s = UI_STRINGS.negotiations
   if (!customerName || customerName === "Nao selecionado" || customerName === "Venda Avulsa") return null
   return (
-    <Box padding={2.5} bg="bg-brand-primary/10" radius="none" w="full">
+    <Box padding={2.5} bg="bg-brand-primary/10" radius="default" w="full">
       <Stack direction="row" align="center" gap={2.5} flex="1" minW="0">
         <Avatar fallback={customerName.substring(0, 2).toUpperCase()} />
         <Stack gap={1} align="start" flex="1" minW="0">
@@ -150,51 +180,58 @@ export function SaleDetailCustomerBox({ customerName }: { customerName?: string 
   )
 }
 
-export function SaleDetailAccordionBox({
-  sale,
-  isAccordionOpen,
-  onToggleAccordion,
-}: {
-  sale: Sale
-  isAccordionOpen: boolean
-  onToggleAccordion: () => void
-}) {
+export function SaleDetailPaymentsSummaryBox({ sale }: { sale: Sale }) {
   const s = UI_STRINGS.negotiations
-  const saleItems = parseSaleItems(sale.items)
-  const totalItemsCount = saleItems.reduce((acc: number, it: RawSaleItem) => acc + (it.quantity || it.qty || it.amount || 1), 0)
+  const ch = UI_STRINGS.pdv.checkout
+  const rawMethods = (sale.payment_method || ch.moneyMobileOption)
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean)
+  const methodsList = rawMethods.length > 0 ? rawMethods : [ch.moneyMobileOption]
+  const hasDiscount = Boolean(sale.discount && sale.discount > 0)
 
   return (
-    <Box padding={2.5} bg="bg-brand-primary/10" radius="none" w="full" cursor="pointer" onClick={onToggleAccordion}>
+    <Box padding={2.5} bg="bg-brand-primary/10" radius="default" w="full">
       <Stack gap={2.5} w="full">
-        <Stack direction="row" justify="between" align="center" w="full">
-          <Stack gap={0}>
-            <Font variant="auxiliary" color="muted" text={UI_STRINGS.pdv.cart.total} />
-            <Font variant="auxiliary" color="muted" text={`Itens: ${totalItemsCount}`} />
-          </Stack>
-          <Stack direction="row" align="center" gap={2.5}>
-            <Font variant="body-bold" color="primary" text={formatPrice(sale.total)} />
-            <Icon icon={isAccordionOpen ? ChevronUp : ChevronDown} size={16} color="primary" />
-          </Stack>
-        </Stack>
-        {isAccordionOpen && (
-          <Box padding={1} w="full">
-            <Stack gap={2.5} w="full">
-              <Box border borderColor="border/30" w="full" />
-              <Stack direction="row" justify="between" align="center" w="full">
-                <Font variant="body-sm-medium" color="muted" text={s.saleLabel} />
-                <Font variant="body-sm-medium" text={formatPrice(sale.total)} />
-              </Stack>
-              <Stack direction="row" justify="between" align="center" w="full">
-                <Font variant="body-sm-medium" color="muted" text={`${sale.payment_method || UI_STRINGS.common.confirm}:`} />
-                <Font variant="body-sm-medium" text={formatPrice(sale.total)} />
-              </Stack>
-              <Stack direction="row" justify="between" align="center" w="full">
-                <Font variant="body-sm-medium" color="muted" text={s.totalPaidLabel} />
-                <Font variant="body-sm-medium" text={formatPrice(sale.total)} />
-              </Stack>
+        {hasDiscount && (
+          <>
+            <Stack direction="row" justify="between" align="center" w="full">
+              <Font variant="body-sm-medium" color="muted" text={UI_STRINGS.common.subtotal} />
+              <Font variant="body-sm-medium" text={formatPrice(sale.subtotal ?? sale.total)} />
             </Stack>
-          </Box>
+            <Stack direction="row" justify="between" align="center" w="full">
+              <Font variant="body-sm-medium" color="muted" text={UI_STRINGS.common.discount} />
+              <Font variant="body-sm-medium" color="danger" text={`-${formatPrice(sale.discount || 0)}`} />
+            </Stack>
+          </>
         )}
+
+        <Stack direction="row" justify="between" align="center" w="full">
+          <Font variant="body-bold" text={UI_STRINGS.pdv.cart.total} />
+          <Font variant="body-bold" color="primary" text={formatPrice(sale.total)} />
+        </Stack>
+
+        <Box h="h-[1px]" w="full" bg="bg-border" />
+
+        <Stack gap={1} w="full">
+          <Font variant="auxiliary" color="muted" text={s.paymentMethodsUsedTitle} />
+          {methodsList.length === 1 ? (
+            <Stack direction="row" justify="between" align="center" w="full">
+              <Font variant="body-sm-medium" text={methodsList[0]} />
+              <Font variant="body-sm-medium" text={formatPrice(sale.total)} />
+            </Stack>
+          ) : (
+            <Stack direction="row" justify="between" align="center" w="full">
+              <Font variant="body-sm-medium" text={methodsList.join(", ")} />
+              <Font variant="body-sm-medium" text={formatPrice(sale.total)} />
+            </Stack>
+          )}
+        </Stack>
+
+        <Stack direction="row" justify="between" align="center" w="full">
+          <Font variant="body-bold" text={s.totalPaidLabel} />
+          <Font variant="body-bold" color="success" text={formatPrice(sale.total)} />
+        </Stack>
       </Stack>
     </Box>
   )
@@ -204,8 +241,6 @@ export function SaleDetailModal({
   selectedSale,
   onClose,
   productMap,
-  isAccordionOpen,
-  onToggleAccordion,
   onDuplicate,
   onDeleteRequest,
   onShareRequest,
@@ -214,8 +249,8 @@ export function SaleDetailModal({
   selectedSale: Sale | null
   onClose: () => void
   productMap: Map<string, Product>
-  isAccordionOpen: boolean
-  onToggleAccordion: () => void
+  isAccordionOpen?: boolean
+  onToggleAccordion?: () => void
   onDuplicate: () => void
   onDeleteRequest: () => void
   onShareRequest: () => void
@@ -225,22 +260,23 @@ export function SaleDetailModal({
   if (!selectedSale) return null
 
   const parsedItems = parseSaleItems(selectedSale.items)
+  const modalTitle = `${s.negotiationNumberPrefix} ${getSaleCode(selectedSale)}`
 
   return (
     <Modal
       isOpen={Boolean(selectedSale)}
       onClose={onClose}
-      title={`Venda #${getSaleCode(selectedSale)}`}
+      title={modalTitle}
       variant="default"
       showCancelButton
-      successText="Duplicar pedido"
+      successText={s.copyItemsAction}
       onSuccess={onDuplicate}
     >
       <Stack gap={5} w="full">
         <SaleDetailCustomerBox customerName={selectedSale.customer_name} />
-        <SaleDetailAccordionBox sale={selectedSale} isAccordionOpen={isAccordionOpen} onToggleAccordion={onToggleAccordion} />
+
         <Stack gap={2.5} w="full">
-          <Font variant="body-bold" color="primary" text={s.productsInOrderTitle} />
+          <Font variant="body-bold" color="primary" text={s.soldItemsTitle} />
           <Box maxH="240px" overflow="auto" w="full">
             <Stack gap={2.5} w="full">
               {parsedItems.length === 0 ? (
@@ -253,9 +289,12 @@ export function SaleDetailModal({
             </Stack>
           </Box>
         </Stack>
+
+        <SaleDetailPaymentsSummaryBox sale={selectedSale} />
+
         <Stack direction="row" justify="center" align="center" gap={5} w="full">
           <Button variant="danger-pill-icon" icon={Trash2} onClick={onDeleteRequest} title={s.deleteNegotiationTitle} />
-          <Button variant="secondary-pill-icon" icon={Share2} onClick={onShareRequest} title={s.shareNegotiationTitle} />
+          <Button variant="primary-soft-pill-icon" icon={Share2} onClick={onShareRequest} title={s.shareNegotiationTitle} />
           <Button variant="primary-pill-icon-print" onClick={onPrintRequest} title={s.printReceiptTitle} />
         </Stack>
       </Stack>
@@ -297,6 +336,8 @@ export function NegotiationsModalsContainer({
   onExportCsv: () => void
 }) {
   const s = UI_STRINGS.negotiations
+  const saleDisplayName = selectedSale ? `${s.negotiationNumberPrefix} ${getSaleCode(selectedSale)}` : ""
+
   return (
     <>
       <Modal
@@ -321,7 +362,7 @@ export function NegotiationsModalsContainer({
           isOpen={isShareModalOpen}
           onClose={() => setIsShareModalOpen(false)}
           pdfUrl={selectedSale.pdf_url || null}
-          saleName={`Venda #${getSaleCode(selectedSale)}`}
+          saleName={saleDisplayName}
           onGeneratePdf={onGeneratePdf}
           onOpenLinkModal={(url: string) => {
             setLinkModalUrl(url)
@@ -335,7 +376,7 @@ export function NegotiationsModalsContainer({
           isOpen={isLinkModalOpen}
           onClose={() => setIsLinkModalOpen(false)}
           pdfUrl={linkModalUrl || selectedSale.pdf_url || ""}
-          saleName={`Venda #${getSaleCode(selectedSale)}`}
+          saleName={saleDisplayName}
         />
       )}
 
